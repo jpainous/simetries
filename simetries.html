@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Simetries — generador + validació per cel·les</title>
+<title>Simetries — 6×6 triangles + validació per cel·les</title>
 <style>
   :root{
     --bg:#f4f6fb; --card:#ffffff; --ink:#1f2937; --muted:#6b7280;
@@ -17,9 +17,10 @@
   }
   h1{font-size:1.25rem; margin:0 0 4px}
   .sub{color:var(--muted); font-size:.9rem; margin-bottom:14px}
-  .wrap{max-width:1250px; margin:0 auto}
-  .layout{display:grid; grid-template-columns:1fr 320px; gap:16px}
-  @media (max-width:960px){ .layout{grid-template-columns:1fr} }
+  .wrap{max-width:1100px; margin:0 auto}
+
+  /* Layout en columna: canvas a dalt, menú a baix */
+  .layout{display:flex; flex-direction:column; gap:16px}
 
   .stage{
     background:var(--card); border:1px solid var(--line); border-radius:14px;
@@ -32,11 +33,33 @@
   }
   canvas{display:block; max-width:100%; height:auto; touch-action:none; cursor:pointer;}
 
+  .nav{display:flex; gap:8px; align-items:center; justify-content:space-between}
+  .nav .counter{font-size:.85rem; color:var(--muted)}
+
+  /* Menú inferior en graella de targetes */
   .toolbar{
     background:var(--card); border:1px solid var(--line); border-radius:14px;
     padding:14px; box-shadow:0 2px 10px rgba(0,0,0,.04);
-    display:flex; flex-direction:column; gap:12px;
+    display:grid;
+    grid-template-columns:repeat(auto-fit, minmax(240px, 1fr));
+    gap:14px;
   }
+  @media (max-width:640px){
+    .toolbar{grid-template-columns:1fr}
+  }
+
+  .card{
+    border:1px solid var(--line);
+    border-radius:12px;
+    padding:12px;
+    background:#fafafa;
+    display:flex; flex-direction:column; gap:10px;
+  }
+  .card h3{
+    margin:0; font-size:.82rem; font-weight:700; color:var(--muted);
+    text-transform:uppercase; letter-spacing:.5px;
+  }
+
   .group{display:flex; flex-wrap:wrap; gap:8px; align-items:center}
   .group label{font-size:.8rem; color:var(--muted); width:100%; margin-bottom:-4px}
   button{
@@ -58,8 +81,6 @@
   }
   .swatch.active{outline:3px solid var(--accent); outline-offset:1px}
 
-  .nav{display:flex; gap:8px; align-items:center; justify-content:space-between}
-  .nav .counter{font-size:.85rem; color:var(--muted)}
   .result{
     font-size:.9rem; padding:10px 12px; border-radius:10px;
     background:#f8fafc; border:1px dashed var(--line);
@@ -68,7 +89,7 @@
   .result.mid{background:#fffbeb; border-color:#fcd34d}
   .result.bad{background:#fef2f2; border-color:#fca5a5}
   .hint{font-size:.78rem; color:var(--muted); line-height:1.35}
-  .legend{display:flex; gap:10px; font-size:.75rem; color:var(--muted); flex-wrap:wrap}
+  .legend{display:flex; gap:10px; font-size:.75rem; color:var(--muted); flex-wrap:wrap; margin-top:10px}
   .dot{width:10px; height:10px; border-radius:50%; display:inline-block; margin-right:4px}
 
   .half-card{
@@ -99,44 +120,10 @@
   }
   .half-card .hint{color:#92400e}
 
-  details.rollup{
-    border:1px solid var(--line);
-    border-radius:10px;
-    background:#fafafa;
-    overflow:hidden;
-  }
-  details.rollup > summary{
-    cursor:pointer;
-    padding:10px 12px;
-    font-size:.85rem;
-    font-weight:600;
-    color:var(--ink);
-    list-style:none;
-    display:flex;
-    align-items:center;
-    justify-content:space-between;
-    user-select:none;
-  }
-  details.rollup > summary::-webkit-details-marker{display:none}
-  details.rollup > summary::after{
-    content:'▸';
-    font-size:.9rem;
-    color:var(--muted);
-    transition:transform .15s;
-  }
-  details.rollup[open] > summary::after{transform:rotate(90deg)}
-  details.rollup[open] > summary{border-bottom:1px solid var(--line)}
-  .rollup-body{
-    padding:12px;
-    display:flex;
-    flex-direction:column;
-    gap:12px;
-  }
-
-  /* Generador */
+  /* Generador: 6x6 */
   .gen-grid{
     display:grid;
-    grid-template-columns:repeat(5, 1fr);
+    grid-template-columns:repeat(6, 1fr);
     gap:4px;
     margin-top:4px;
   }
@@ -157,20 +144,19 @@
   .gen-cell.Blau{background:#0000FF; color:#fff}
   .gen-cell.Vermell{background:#FF0000; color:#fff}
   .gen-cell.Verd{background:#00CC00; color:#fff}
-  .gen-cell.mirror{opacity:.35; pointer-events:none}
 
   .file-row{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
-  .file-row input[type=file]{
-    font-size:.8rem; flex:1; min-width:0;
-  }
+  .file-row input[type=file]{font-size:.8rem; flex:1; min-width:0;}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>🪞 Simetries — generador + validació per cel·les</h1>
-  <div class="sub">La meitat esquerra és el model. Pinta la meitat <strong>dreta</strong> reflectint cada cel·la respecte de l'eix vertical central.</div>
+  <h1>🪞 Simetries — graella 6×6 (4 triangles per quadrat)</h1>
+  <div class="sub">La meitat esquerra és el model. Pinta la meitat <strong>dreta</strong> reflectint cada triangle respecte de l'eix vertical central.</div>
 
   <div class="layout">
+
+    <!-- ZONA DE TREBALL A DALT -->
     <div class="stage">
       <div class="nav" style="margin-bottom:10px">
         <button id="prev">← Anterior</button>
@@ -180,15 +166,17 @@
       <div class="canvas-holder" id="holder">
         <canvas id="cv"></canvas>
       </div>
-      <div class="legend" style="margin-top:10px">
+      <div class="legend">
         <span><i class="dot" style="background:#f59e0b"></i>Zona acolorida (model, esquerra)</span>
         <span><i class="dot" style="background:#e5e7eb"></i>Zona per pintar (dreta)</span>
-        <span><i class="dot" style="background:#2563eb"></i>Traç / ompliment</span>
+        <span><i class="dot" style="background:#ff00cc"></i>Eix de simetria</span>
       </div>
     </div>
 
+    <!-- MENÚ A BAIX -->
     <aside class="toolbar">
 
+      <!-- Targeta 1: Meitat a pintar -->
       <div class="half-card">
         <div class="hc-title">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -205,81 +193,92 @@
         <div class="hint" id="halfHint">Pintant la meitat <strong>dreta</strong>. Prem el botó per canviar a la meitat <strong>esquerra</strong>.</div>
       </div>
 
-      <div class="group">
-        <label>Eina</label>
-        <button id="bucketBtn" class="tool active" title="Omple la cel·la clicada">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M3.5 10.5 L10.5 3.5 L16.5 9.5 L9.5 16.5 Z"/>
-            <path d="M16.5 9.5 C18.5 11 20 12.5 20 15 A2.5 2.5 0 0 1 15 15 C15 12.5 16.5 11 16.5 9.5 Z" fill="currentColor" fill-opacity="0.15"/>
-            <circle cx="20" cy="15" r="0.9" fill="currentColor" stroke="none"/>
-            <path d="M7 4.5 L5.5 6" />
-          </svg>
-          Omple
-        </button>
-        <button id="eraserBtn" class="tool" title="Esborra la cel·la clicada">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M20 20H7L3 16a2 2 0 0 1 0-2.83l9.17-9.17a2 2 0 0 1 2.83 0L21 10a2 2 0 0 1 0 2.83L13 21"/>
-            <path d="M6 10l7 7"/>
-          </svg>
-          Goma
-        </button>
+      <!-- Targeta 2: Eina -->
+      <div class="card">
+        <h3>Eina</h3>
+        <div class="group">
+          <button id="bucketBtn" class="tool active" title="Omple la cel·la clicada">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3.5 10.5 L10.5 3.5 L16.5 9.5 L9.5 16.5 Z"/>
+              <path d="M16.5 9.5 C18.5 11 20 12.5 20 15 A2.5 2.5 0 0 1 15 15 C15 12.5 16.5 11 16.5 9.5 Z" fill="currentColor" fill-opacity="0.15"/>
+              <circle cx="20" cy="15" r="0.9" fill="currentColor" stroke="none"/>
+              <path d="M7 4.5 L5.5 6" />
+            </svg>
+            Omple
+          </button>
+          <button id="eraserBtn" class="tool" title="Esborra la cel·la clicada">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20 20H7L3 16a2 2 0 0 1 0-2.83l9.17-9.17a2 2 0 0 1 2.83 0L21 10a2 2 0 0 1 0 2.83L13 21"/>
+              <path d="M6 10l7 7"/>
+            </svg>
+            Goma
+          </button>
+        </div>
       </div>
 
-      <div class="group">
-        <label>Colors</label>
-        <button class="swatch active" data-color="#0000FF" style="background:#0000FF" title="Blau"></button>
-        <button class="swatch" data-color="#FF0000" style="background:#FF0000" title="Vermell"></button>
-        <button class="swatch" data-color="#00CC00" style="background:#00CC00" title="Verd"></button>
+      <!-- Targeta 3: Colors -->
+      <div class="card">
+        <h3>Colors</h3>
+        <div class="group">
+          <button class="swatch active" data-color="#0000FF" style="background:#0000FF" title="Blau"></button>
+          <button class="swatch" data-color="#FF0000" style="background:#FF0000" title="Vermell"></button>
+          <button class="swatch" data-color="#00CC00" style="background:#00CC00" title="Verd"></button>
+        </div>
       </div>
 
-      <div class="group">
-        <label>Accions</label>
-        <button id="undoBtn">↶ Desfer</button>
-        <button id="clearBtn">🗑️ Esborrar tot</button>
+      <!-- Targeta 4: Accions -->
+      <div class="card">
+        <h3>Accions</h3>
+        <div class="group">
+          <button id="undoBtn">↶ Desfer</button>
+          <button id="clearBtn">🗑️ Esborrar tot</button>
+        </div>
       </div>
 
-      <!-- GENERADOR DE LÀMINES -->
-      <details class="rollup" open>
-        <summary>✨ Generador de làmines</summary>
-        <div class="rollup-body">
-          <div class="group">
-            <label>Cel·les de la meitat model (clica per canviar el color)</label>
-            <div class="gen-grid" id="genGrid"></div>
-            <div class="hint">La meitat dreta es genera automàticament com a reflex de l'esquerra. Les cel·les reflectides es mostren translúcides.</div>
-          </div>
-          <div class="group">
-            <button id="genRandomBtn" style="width:100%">🎲 Generar làmima aleatòria</button>
-            <button id="genSaveBtn" style="width:100%">💾 Desar làmines (JSON)</button>
-            <div class="file-row">
-              <input type="file" id="genLoadInput" accept=".json,application/json">
-              <button id="genLoadBtn">📂 Carregar</button>
-            </div>
+      <!-- Targeta 5: Generador -->
+      <div class="card">
+        <h3>✨ Generador de làmines</h3>
+        <div class="group">
+          <label>Cel·les de la meitat model (clica per canviar el color)</label>
+          <div class="gen-grid" id="genGrid"></div>
+          <div class="hint">Cada quadrat té 4 triangles. El reflex a la dreta es genera automàticament.</div>
+        </div>
+        <div class="group">
+          <button id="genRandomBtn" style="width:100%">🎲 Generar làmima aleatòria</button>
+          <button id="genSaveBtn" style="width:100%">💾 Desar làmines (JSON)</button>
+          <div class="file-row">
+            <input type="file" id="genLoadInput" accept=".json,application/json">
+            <button id="genLoadBtn">📂 Carregar</button>
           </div>
         </div>
-      </details>
-
-      <div class="group">
-        <label>Comprovació</label>
-        <button id="checkBtn" class="ok">✓ Comprova la simetria</button>
-        <div class="result" id="result">Encara no has comprovat res.</div>
       </div>
 
-      <div class="group">
-        <label>Desar</label>
-        <button id="saveBtn" class="primary">💾 Descarregar PNG</button>
-      </div>
-
-      <!-- CONFIGURACIÓ -->
-      <details class="rollup">
-        <summary>⚙️ Configuració</summary>
-        <div class="rollup-body">
-          <div class="group">
-            <label>Mode mirall (opcional)</label>
-            <button id="mirrorBtn" style="width:100%">🔁 Mirall: OFF</button>
-            <div class="hint">Quan és ON, en clicar una cel·la de la meitat de l'alumne també es pinta la cel·la reflectida de l'altra meitat.</div>
-          </div>
+      <!-- Targeta 6: Comprovació -->
+      <div class="card">
+        <h3>Comprovació</h3>
+        <div class="group">
+          <button id="checkBtn" class="ok" style="width:100%">✓ Comprova la simetria</button>
+          <div class="result" id="result">Encara no has comprovat res.</div>
         </div>
-      </details>
+      </div>
+
+      <!-- Targeta 7: Configuració -->
+      <div class="card">
+        <h3>⚙️ Configuració</h3>
+        <div class="group">
+          <label>Mode mirall (opcional)</label>
+          <button id="mirrorBtn" style="width:100%">🔁 Mirall: OFF</button>
+          <div class="hint">Quan és ON, en clicar una cel·la de la meitat de l'alumne també es pinta la cel·la reflectida de l'altra meitat.</div>
+        </div>
+      </div>
+
+      <!-- Targeta 8: Desar -->
+      <div class="card">
+        <h3>Desar</h3>
+        <div class="group">
+          <button id="saveBtn" class="primary" style="width:100%">💾 Descarregar PNG</button>
+        </div>
+      </div>
 
     </aside>
   </div>
@@ -296,27 +295,29 @@
   const halfHintEl = document.getElementById('halfHint');
   const genGrid = document.getElementById('genGrid');
 
-  // ---------- Estat del tauler ----------
-  // Tauler N x N cel·les, cada cel·la és un triangle (N=5 -> 25 triangles per meitat)
-  const N = 5;
-  const TOTAL_CELLS = N * N;           // triangles per meitat
-  const COLS = N * 2;                  // columnes totals (esq + dre)
-  // Mapa de cel·les: index = col * N + row (col 0..N-1 esquerra, N..2N-1 dreta)
-  // Cada cel·la és un triangle: 0..3 (dalt, dreta, baix, esquerra) dins de la cel·la base
-  // Per simplicitat: cada casella de la graella NxN és un quadrat dividit en 4 triangles.
-  // Les cel·les es numeren per (col, row, sub) on sub 0..3.
-
+  // ---------- Graella 6x6 per meitat, 4 triangles per quadrat ----------
+  const N = 6;              // quadrats per meitat (columnes i files)
+  const COLS = N * 2;       // 12 columnes totals
+  const ROWS = N;           // 6 files
   const SUBS = ['top','right','bottom','left'];
-  // Guardem: modelCells[col][row][sub] = 'Blau'|'Vermell'|'Verd'|null
-  let modelCells = [];
-  let studentCells = [];
-  let studentHalf = 'right';  // 'left' o 'right'
+
+  // Canvas: 12 columnes × 6 files, cada quadrat de cellSize
+  const canvasSize = 960;
+  const cellSize = canvasSize / COLS;   // 960/12 = 80 px
+  const halfWidth = cellSize * N;       // 480 px
+
+  cv.width = canvasSize;
+  cv.height = canvasSize;
+
+  // Estat
+  let modelCells = [];     // [col][row][sub] = 'Blau'|'Vermell'|'Verd'|null
+  let studentCells = [];   // [col][row][sub] = 'Blau'|'Vermell'|'Verd'|null
+  let studentHalf = 'right';
   let color = '#0000FF';
-  let tool = 'bucket';        // 'bucket' | 'eraser'
+  let tool = 'bucket';
   let mirror = false;
   const history = [];
 
-  // Colors de referència per validar per tonalitat
   const REFS = [
     {name:'Blau',    h:240, hex:'#0000FF'},
     {name:'Vermell', h:0,   hex:'#FF0000'},
@@ -350,12 +351,11 @@
     return best;
   }
 
-  // ---------- Inicialització del model ----------
   function emptyBoard(){
     const b = [];
     for (let c = 0; c < COLS; c++){
       const col = [];
-      for (let r = 0; r < N; r++){
+      for (let r = 0; r < ROWS; r++){
         col.push([null, null, null, null]);
       }
       b.push(col);
@@ -363,44 +363,11 @@
     return b;
   }
 
-  function randomBoard(){
-    const b = emptyBoard();
-    // Omplim la meitat esquerra (columnes 0..N-1) amb colors aleatoris
-    for (let c = 0; c < N; c++){
-      for (let r = 0; r < N; r++){
-        for (let s = 0; s < 4; s++){
-          if (Math.random() < 0.45){
-            const col = REFS[Math.floor(Math.random()*REFS.length)].name;
-            b[c][r][s] = col;
-          }
-        }
-      }
-    }
-    return b;
-  }
-
-  // Genera el reflex de la meitat esquerra a la dreta
-  function mirrorBoard(model){
-    const b = emptyBoard();
-    for (let c = 0; c < N; c++){
-      for (let r = 0; r < N; r++){
-        for (let s = 0; s < 4; s++){
-          b[c][r][s] = model[c][r][s];
-          // Reflectit: columna N + (N-1-c), sub canviat (top->top, right->left, bottom->bottom, left->right)
-          const mc = N + (N - 1 - c);
-          const ms = (s === 1) ? 3 : (s === 3) ? 1 : s;
-          b[mc][r][ms] = model[c][r][s];
-        }
-      }
-    }
-    return b;
-  }
-
   function initBoard(){
-    // Genera model a l'esquerra i reflex a la dreta
+    // Genera model a l'esquerra
     const left = emptyBoard();
     for (let c = 0; c < N; c++){
-      for (let r = 0; r < N; r++){
+      for (let r = 0; r < ROWS; r++){
         for (let s = 0; s < 4; s++){
           if (Math.random() < 0.45){
             left[c][r][s] = REFS[Math.floor(Math.random()*REFS.length)].name;
@@ -408,36 +375,19 @@
         }
       }
     }
-    modelCells = mirrorBoard(left);  // el model es veu a les dues meitats (esquerra i dreta)
-    studentCells = emptyBoard();
-    // Però l'alumne només pinta una meitat. La meitat "model" serà la contrària.
-    // Simplificació: el model és la meitat esquerra (columnes 0..N-1) i l'alumne la dreta (N..2N-1).
-    // A studentHalf = 'right', el model és l'esquerra.
-    // El que guardem a modelCells són les cel·les de l'esquerra que cal copiar.
-    // Mirem: inicialment posem a modelCells la meitat esquerra, i studentCells la dreta buida.
-    // Però per simplicitat, guardarem el model com una matriu de la meitat esquerra (N columnes)
-    // i generarem el reflex quan calgui.
     modelCells = left;
     studentCells = emptyBoard();
     updateGenGrid();
     draw();
   }
 
-  // ---------- Dibuix del tauler ----------
-  const canvasSize = 800;
-  const cellSize = canvasSize / COLS;   // cada cel·la és un triangle dins d'un quadrat de cellSize
-  const halfWidth = cellSize * N;
-
-  cv.width = canvasSize;
-  cv.height = canvasSize;
-
+  // ---------- Dibuix ----------
   function subToTriangle(cx, cy, sub){
-    // Retorna els 3 vèrtexs del triangle dins del quadrat (cx, cy, size)
     const s = cellSize;
     const x0 = cx, y0 = cy, x1 = cx + s, y1 = cy + s;
     switch(sub){
-      case 0: return [[x0,y0],[x1,y0],[x0,y1]]; // top (esquerra)
-      case 1: return [[x1,y0],[x1,y1],[x0,y1]]; // right (dreta)
+      case 0: return [[x0,y0],[x1,y0],[x0,y1]]; // top
+      case 1: return [[x1,y0],[x1,y1],[x0,y1]]; // right
       case 2: return [[x0,y1],[x1,y1],[x1,y0]]; // bottom
       case 3: return [[x0,y0],[x1,y0],[x1,y1]]; // left
     }
@@ -452,7 +402,7 @@
     ctx.fillStyle = fill;
     ctx.fill();
     ctx.strokeStyle = '#222';
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 1;
     ctx.stroke();
   }
 
@@ -462,9 +412,9 @@
     ctx.fillStyle = '#f5f4c8';
     ctx.fillRect(0, 0, canvasSize, canvasSize);
 
-    // Dibuixem les cel·les de la meitat model (esquerra) i les de l'alumne (dreta)
+    // Model (esquerra)
     for (let c = 0; c < N; c++){
-      for (let r = 0; r < N; r++){
+      for (let r = 0; r < ROWS; r++){
         for (let s = 0; s < 4; s++){
           const val = modelCells[c][r][s];
           if (val){
@@ -476,9 +426,9 @@
       }
     }
 
-    // Meitat dreta (alumne)
+    // Alumne (dreta)
     for (let c = N; c < COLS; c++){
-      for (let r = 0; r < N; r++){
+      for (let r = 0; r < ROWS; r++){
         for (let s = 0; s < 4; s++){
           const val = studentCells[c][r][s];
           if (val){
@@ -490,7 +440,7 @@
       }
     }
 
-    // Línies de la graella (no pintades)
+    // Graella: línies verticals i horitzontals
     ctx.strokeStyle = '#222';
     ctx.lineWidth = 1.5;
     for (let c = 0; c <= COLS; c++){
@@ -499,11 +449,25 @@
       ctx.lineTo(c*cellSize, canvasSize);
       ctx.stroke();
     }
-    for (let r = 0; r <= N; r++){
+    for (let r = 0; r <= ROWS; r++){
       ctx.beginPath();
       ctx.moveTo(0, r*cellSize);
       ctx.lineTo(canvasSize, r*cellSize);
       ctx.stroke();
+    }
+
+    // Diagonals de cada quadrat (les dues, per dividir en 4 triangles)
+    ctx.strokeStyle = '#222';
+    ctx.lineWidth = 1;
+    for (let c = 0; c < COLS; c++){
+      for (let r = 0; r < ROWS; r++){
+        const x0 = c*cellSize, y0 = r*cellSize;
+        const x1 = x0 + cellSize, y1 = y0 + cellSize;
+        ctx.beginPath();
+        ctx.moveTo(x0, y0); ctx.lineTo(x1, y1);
+        ctx.moveTo(x1, y0); ctx.lineTo(x0, y1);
+        ctx.stroke();
+      }
     }
 
     // Línia magenta central
@@ -515,21 +479,14 @@
     ctx.stroke();
   }
 
-  // ---------- Interacció: clic a una cel·la ----------
+  // ---------- Interacció ----------
   function cellFromPoint(x, y){
     const c = Math.floor(x / cellSize);
     const r = Math.floor(y / cellSize);
-    if (c < 0 || c >= COLS || r < 0 || r >= N) return null;
-    // Determina el sub-triangle segons la posició dins la cel·la
+    if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return null;
     const lx = x - c*cellSize;
     const ly = y - r*cellSize;
     const s = cellSize;
-    // Diagonal principal: de (0,0) a (s,s)
-    // Diagonal secundària: de (s,0) a (0,s)
-    // Si ly < lx i ly < s - lx -> top
-    // Si lx > ly i lx > s - ly -> right
-    // Si ly > lx i ly > s - lx -> bottom
-    // Si lx < ly i lx < s - ly -> left
     let sub = 0;
     if (ly < lx && ly < s - lx) sub = 0;      // top
     else if (lx > ly && lx > s - ly) sub = 1; // right
@@ -544,7 +501,6 @@
   }
 
   function mirrorCell(c, r, sub){
-    // Reflexió horitzontal respecte de l'eix central (columna N)
     const mc = COLS - 1 - c;
     const ms = (sub === 1) ? 3 : (sub === 3) ? 1 : sub;
     return {c: mc, r, s: ms};
@@ -566,11 +522,13 @@
 
     if (mirror){
       const m = mirrorCell(cell.c, cell.r, cell.s);
-      if (inStudentHalf(m.c)) return; // no hauria de passar
-      if (tool === 'eraser'){
-        studentCells[m.c][m.r][m.s] = null;
-      } else {
-        studentCells[m.c][m.r][m.s] = colorName;
+      if (!inStudentHalf(m.c)){
+        // Pintem a l'altra meitat (la del model) per simetria automàtica
+        if (tool === 'eraser'){
+          studentCells[m.c][m.r][m.s] = null;
+        } else {
+          studentCells[m.c][m.r][m.s] = colorName;
+        }
       }
     }
     draw();
@@ -580,25 +538,23 @@
     const r = cv.getBoundingClientRect();
     const x = (e.clientX - r.left) * (cv.width / r.width);
     const y = (e.clientY - r.top) * (cv.height / r.height);
-    // Guardem estat abans d'aplicar
     history.push(JSON.stringify(studentCells));
     if (history.length > 25) history.shift();
     applyAt(x, y);
   });
 
-  // ---------- Generador de graella ----------
+  // ---------- Generador: 6x6 ----------
   function updateGenGrid(){
     genGrid.innerHTML = '';
-    for (let r = 0; r < N; r++){
+    for (let r = 0; r < ROWS; r++){
       for (let c = 0; c < N; c++){
         const cell = document.createElement('div');
         cell.className = 'gen-cell';
-        const val = modelCells[c][r][0]; // simplificació: mostrem el color del triangle "top"
+        const val = modelCells[c][r][0];
         if (val) cell.classList.add(val);
         cell.textContent = val ? val[0] : '';
         cell.title = `(${c},${r})`;
         cell.onclick = () => {
-          // Cicle: buit -> Blau -> Vermell -> Verd -> buit
           const order = [null, 'Blau', 'Vermell', 'Verd'];
           const idx = order.indexOf(modelCells[c][r][0]);
           const next = order[(idx + 1) % order.length];
@@ -614,12 +570,10 @@
     }
   }
 
-  document.getElementById('genRandomBtn').onclick = () => {
-    initBoard();
-  };
+  document.getElementById('genRandomBtn').onclick = () => initBoard();
 
   document.getElementById('genSaveBtn').onclick = () => {
-    const data = {N, modelCells};
+    const data = {N, ROWS, modelCells};
     const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -666,12 +620,8 @@
   }
 
   // ---------- Eines ----------
-  document.getElementById('bucketBtn').onclick = () => {
-    tool = 'bucket'; updateToolUI();
-  };
-  document.getElementById('eraserBtn').onclick = () => {
-    tool = 'eraser'; updateToolUI();
-  };
+  document.getElementById('bucketBtn').onclick = () => { tool = 'bucket'; updateToolUI(); };
+  document.getElementById('eraserBtn').onclick = () => { tool = 'eraser'; updateToolUI(); };
   document.querySelectorAll('.swatch').forEach(sw => {
     sw.onclick = () => { color = sw.dataset.color; tool = 'bucket'; updateToolUI(); };
   });
@@ -704,54 +654,41 @@
 
   // ---------- COMPROVACIÓ per cel·les ----------
   function checkSymmetry(){
-    // Per a cada cel·la de la meitat de l'alumne, mirem si ha pintat el
-    // color correcte (el reflex del model).
-    // Si l'alumne és 'right', el model és la meitat esquerra (c 0..N-1).
-    // Si l'alumne és 'left', el model és la meitat dreta (c N..2N-1) i
-    // hem de tenir el model reflectit. Per simplificar, el model sempre
-    // es genera a l'esquerra; si l'alumne és 'left', li demanem el reflex
-    // de la dreta (que és buida) → això no tindria sentit.
-    // Per tant, el model SEMPRE és la meitat esquerra. L'alumne pinta la dreta.
-    // Si l'usuari canvia a 'left', el que farem és canviar el model a la dreta
-    // (reflex de l'esquerra) i l'alumne a l'esquerra.
+    // El model és la meitat contrària a studentHalf.
+    // Si studentHalf = 'right', model = esquerra (c 0..N-1), alumne = dreta (N..2N-1).
+    // Si studentHalf = 'left', model = dreta (N..2N-1), alumne = esquerra (0..N-1).
+    // En aquest segon cas, el model "original" està a l'esquerra però
+    // volem que l'alumne el reflecteixi a la dreta. El canvi de meitat
+    // serveix per si l'usuari vol pintar l'esquerra reflectint la dreta.
 
-    // Simplificació: el model és sempre l'esquerra (c 0..N-1).
-    // L'alumne ha de pintar la dreta (c N..2N-1) com a reflex.
+    // Simplificació: el model sempre és l'esquerra (0..N-1).
+    // L'alumne pinta la dreta (N..2N-1) com a reflex.
+    // Si studentHalf = 'left', invertim els papers: el model és la dreta
+    // (però la dreta està buida inicialment), llavors no té sentit.
+    // Per tant, si studentHalf = 'left', tractem el model com la dreta i
+    // l'alumne com l'esquerra, però el reflex es calcula igualment.
 
-    let totalCells = 0;      // cel·les del model que cal copiar
-    let okCells = 0;         // cel·les on l'alumne ha pintat el color correcte
-    let wrongCells = 0;      // cel·les on l'alumne ha pintat un color incorrecte
-    let extraCells = 0;      // cel·les on l'alumne ha pintat però el model no
+    let totalCells = 0;
+    let okCells = 0;
+    let wrongCells = 0;
+    let extraCells = 0;
 
-    const modelHalfCols = [];
-    for (let c = 0; c < N; c++) modelHalfCols.push(c);
-    const studentHalfCols = [];
-    for (let c = N; c < COLS; c++) studentHalfCols.push(c);
-
-    // Si l'alumne és 'left', invertim: el model és la dreta (però la dreta està buida).
-    // Llavors no té sentit. Mantenim el model a l'esquerra i l'alumne a la dreta.
-    // Si l'usuari ha canviat a 'left', li donem la volta al model i alumne.
-    let modelSide = 'left';
-    if (studentHalf === 'left'){
-      modelSide = 'right';
-    }
-
-    // Refem el model com a matriu de la meitat model
-    const mCols = (modelSide === 'left')
-      ? Array.from({length:N}, (_,i) => i)
-      : Array.from({length:N}, (_,i) => N + i);
-    const sCols = (modelSide === 'left')
-      ? Array.from({length:N}, (_,i) => N + i)
-      : Array.from({length:N}, (_,i) => i);
+    // Determinem quines columnes són model i quines alumne
+    const modelCols = (studentHalf === 'right')
+      ? Array.from({length:N}, (_,i) => i)          // esquerra
+      : Array.from({length:N}, (_,i) => N + i);     // dreta
+    const studentCols = (studentHalf === 'right')
+      ? Array.from({length:N}, (_,i) => N + i)      // dreta
+      : Array.from({length:N}, (_,i) => i);         // esquerra
 
     for (let i = 0; i < N; i++){
-      const mc = mCols[i];
-      const sc = sCols[i];
-      for (let r = 0; r < N; r++){
+      const mc = modelCols[i];
+      const sc = studentCols[i];
+      // Cel·la reflectida: la columna oposada dins la meitat de l'alumne
+      const mirrorCol = studentCols[N - 1 - i];
+      for (let r = 0; r < ROWS; r++){
         for (let s = 0; s < 4; s++){
           const modelVal = modelCells[mc][r][s];
-          // Cel·la reflectida a la meitat de l'alumne:
-          const mirrorCol = sCols[N - 1 - i];
           const mirrorSub = (s === 1) ? 3 : (s === 3) ? 1 : s;
           const studentVal = studentCells[mirrorCol][r][mirrorSub];
           if (modelVal){
@@ -781,7 +718,6 @@
       return;
     }
 
-    // Puntuació: ok / (total + extra) * 100
     const denom = totalCells + extraCells;
     const score = Math.round((okCells / denom) * 100);
 
@@ -797,7 +733,6 @@
 
   document.getElementById('checkBtn').onclick = checkSymmetry;
 
-  // ---------- Desar PNG ----------
   document.getElementById('saveBtn').onclick = () => {
     const a = document.createElement('a');
     a.download = 'simetria.png';
@@ -805,14 +740,12 @@
     a.click();
   };
 
-  // ---------- Navegació (només 1 làmima per ara) ----------
   totalEl.textContent = '1';
   idxEl.textContent = '1';
   document.getElementById('prev').onclick = () => {};
   document.getElementById('next').onclick = () => {};
 
   // ---------- Inici ----------
-  // Generem una làmima inicial
   initBoard();
   updateHalfUI();
 })();
