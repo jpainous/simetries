@@ -53,7 +53,7 @@
   button svg{width:18px; height:18px; display:block; flex:0 0 auto}
   input[type=range]{width:100%}
   .swatch{
-    width:34px; height:34px; border-radius:8px; border:2px solid var(--line);
+    width:38px; height:38px; border-radius:8px; border:2px solid var(--line);
     cursor:pointer; padding:0; position:relative;
   }
   .swatch.active{outline:3px solid var(--accent); outline-offset:1px}
@@ -190,10 +190,10 @@
       </div>
 
       <div class="group">
-        <label>Colors ràpids</label>
-        <button class="swatch active" data-color="#0000FF" style="background:#0000FF"></button>
-        <button class="swatch" data-color="#FF0000" style="background:#FF0000"></button>
-        <button class="swatch" data-color="#00CC00" style="background:#00CC00"></button>
+        <label>Colors (només els 3 de referència)</label>
+        <button class="swatch active" data-color="#0000FF" style="background:#0000FF" title="Blau"></button>
+        <button class="swatch" data-color="#FF0000" style="background:#FF0000" title="Vermell"></button>
+        <button class="swatch" data-color="#00CC00" style="background:#00CC00" title="Verd"></button>
       </div>
 
       <div class="group">
@@ -251,18 +251,13 @@
   let last = null;
   const history = [];
 
-  // ---------- Classificació de colors de referència ----------
-  // Colors de referència (tal com indica l'usuari):
-  //   Blau:   #0000FF
-  //   Vermell:#FF0000
-  //   Verd:   #00CC00
+  // ---------- Colors de referència ----------
   const REFS = [
-    {name:'Blau',    r:0,   g:0,   b:255},
-    {name:'Vermell', r:255, g:0,   b:0},
-    {name:'Verd',    r:0,   g:204, b:0}
+    {name:'Blau',    h:240},
+    {name:'Vermell', h:0},
+    {name:'Verd',    h:120}
   ];
 
-  // Converteix RGB a HSL (h en graus)
   function rgbToHsl(r, g, b){
     r /= 255; g /= 255; b /= 255;
     const max = Math.max(r,g,b), min = Math.min(r,g,b);
@@ -280,35 +275,27 @@
     return {h, s, l};
   }
 
-  // Classifica un píxel RGB en {Blau|Vermell|Verd|Fons|null}.
-  // Retorna:
-  //   'Blau' | 'Vermell' | 'Verd'  si és un color de pintura
-  //   'Fons'                       si és crema/groc clar del fons
-  //   null                         si és línia negra/gris/blanc/transparent
+  // Classifica un píxel en 'Blau' | 'Vermell' | 'Verd' | 'Fons' | null
   function classifyPixel(r, g, b, a){
     if (a < 20) return null;
     const hsl = rgbToHsl(r, g, b);
-    // Llindar de saturació: prou color per ser pintura o fons groc
     const max = Math.max(r,g,b), min = Math.min(r,g,b);
     const sat = max - min;
 
-    // Fons crema/groc: to entre 35 i 85, lluminositat alta (>0.55), saturació moderada
-    // (el fons de les làmines és crema ~#f0eeb0)
+    // Fons crema/groc: to 35-85°, lluminositat alta, saturació moderada
     if (hsl.h >= 35 && hsl.h <= 85 && hsl.l > 0.55 && sat > 20 && sat < 160){
       return 'Fons';
     }
-    // Grisos/línies/blancs: no són pintura
+    // Grisos/línies/blancs
     if (sat < 50) return null;
 
     // Triem el color de referència amb el to més proper
-    const refHues = [240, 0, 120]; // Blau, Vermell, Verd
     let best = 0, bestDiff = 999;
-    for (let i = 0; i < refHues.length; i++){
-      let d = Math.abs(hsl.h - refHues[i]) % 360;
+    for (let i = 0; i < REFS.length; i++){
+      let d = Math.abs(hsl.h - REFS[i].h) % 360;
       if (d > 180) d = 360 - d;
       if (d < bestDiff){ bestDiff = d; best = i; }
     }
-    // Si el to és massa lluny de qualsevol referència (< 60°), no ho comptem
     if (bestDiff > 60) return null;
     return REFS[best].name;
   }
@@ -398,9 +385,6 @@
   }
 
   // ---------- Detecció de meitat ----------
-  // Compta píxels de pintura (Blau/Vermell/Verd) a cada meitat.
-  // La meitat amb MÉS pintura "de color fort" = model.
-  // Per defecte 'right'.
   let studentHalf = 'right';
 
   function countPaintInHalf(side){
@@ -413,9 +397,7 @@
     const data = tctx.getImageData(0, 0, tw, th).data;
     const m = Math.floor(tw / 2);
 
-    let count = 0;
-    // Mitjana de lluminositat dels píxels de pintura per desempatar
-    let lumSum = 0;
+    let count = 0, lumSum = 0;
     for (let y = 0; y < th; y++){
       for (let x = 0; x < tw; x++){
         const isSide = (side === 'left') ? (x < m) : (x >= m);
@@ -437,12 +419,11 @@
       const L = countPaintInHalf('left');
       const R = countPaintInHalf('right');
       if (L.count === 0 && R.count === 0){ studentHalf = 'right'; return; }
-      if (L.count === 0){ studentHalf = 'left'; return; }   // model a la dreta
-      if (R.count === 0){ studentHalf = 'right'; return; }  // model a l'esquerra
+      if (L.count === 0){ studentHalf = 'left'; return; }
+      if (R.count === 0){ studentHalf = 'right'; return; }
 
-      // El model sol ser el color més fosc (blau #0000FF, vermell #FF0000).
-      // Si la meitat DRETA és clarament més fosca que l'esquerra, el model
-      // és a la dreta i l'alumne a l'esquerra.
+      // El model sol ser el color més fosc.
+      // Si la meitat DRETA és clarament més fosca, model a la dreta → alumne esquerra.
       if (R.lum + 0.10 < L.lum){
         studentHalf = 'left';
       } else {
@@ -648,10 +629,10 @@
     }
   }
 
-  // ---------- COMPROVACIÓ per categoria de color (Blau/Vermell/Verd) ----------
-  // 70% forma: píxel a píxel, la zona pintada coincideix amb el reflex del model.
-  // 30% color: cada píxel pintat per l'alumne es classifica (Blau/Vermell/Verd)
-  //            i es compara amb la categoria del píxel reflectit del model.
+  // ---------- COMPROVACIÓ ----------
+  // La forma només compta els píxels on el MODEL té pintura (és a dir, on
+  // cal pintar). Si no has pintat res, la forma dona 0%.
+  // El color es valida per CATEGORIA (Blau/Vermell/Verd), no per codi exacte.
   function checkSymmetry(){
     if (!img.complete || !img.naturalWidth){
       resultEl.className = 'result bad';
@@ -675,10 +656,12 @@
       lx.drawImage(layer, 0, 0, sw, sh);
       const lay = lx.getImageData(0, 0, sw, sh).data;
 
-      let shapeTotal = 0, shapeOk = 0;
+      // Comptadors
+      let modelPaintPixels = 0;   // píxels on el model té pintura (cal pintar)
+      let studentPaintOnModel = 0; // píxels on el model té pintura i tu també
       let colorTotal = 0, colorOk = 0;
+      let studentPaintOutside = 0; // píxels on tu has pintat però el model no
 
-      // Comptadors de categories per mostrar informació
       const modelCounts = {'Blau':0, 'Vermell':0, 'Verd':0};
       const studCounts  = {'Blau':0, 'Vermell':0, 'Verd':0};
 
@@ -696,35 +679,41 @@
 
           const li = (y * sw + x) * 4;
           const lr = lay[li], lg = lay[li+1], lb = lay[li+2], la = lay[li+3];
-          // Els píxels de la capa de l'alumne són el que ha pintat
           const sCls = (la > 20) ? classifyPixel(lr, lg, lb, la) : null;
           const studentIsPaint = (sCls === 'Blau' || sCls === 'Vermell' || sCls === 'Verd');
 
-          shapeTotal++;
-          if (modelIsPaint === studentIsPaint) shapeOk++;
-
-          if (modelIsPaint) modelCounts[mCls]++;
-          if (studentIsPaint) studCounts[sCls]++;
-
-          if (modelIsPaint && studentIsPaint){
-            colorTotal++;
-            if (mCls === sCls) colorOk++;
+          if (modelIsPaint){
+            modelPaintPixels++;
+            modelCounts[mCls]++;
+            if (studentIsPaint){
+              studentPaintOnModel++;
+              colorTotal++;
+              studCounts[sCls]++;
+              if (mCls === sCls) colorOk++;
+            }
+          } else {
+            if (studentIsPaint) studentPaintOutside++;
           }
         }
       }
 
-      if (shapeTotal === 0){
+      if (modelPaintPixels === 0){
         resultEl.className = 'result mid';
-        resultEl.textContent = 'No s\'ha pogut analitzar la imatge.';
+        resultEl.textContent = 'No s\'ha detectat pintura al model. Comprova la imatge.';
         return;
       }
 
-      const shapeScore = shapeOk / shapeTotal; // 0..1
+      // Forma: quants dels píxels que calia pintar has pintat
+      const shapeCover = studentPaintOnModel / modelPaintPixels; // 0..1
+      // Penalització per pintar fora de lloc
+      const outsidePenalty = Math.min(1, studentPaintOutside / modelPaintPixels);
+      const shapeScore = Math.max(0, shapeCover * (1 - outsidePenalty * 0.5));
+
+      // Color: dels píxels on has pintat sobre el model, quants tenen la categoria correcta
       const colorScore = colorTotal > 0 ? colorOk / colorTotal : 0;
 
       const score = Math.round((shapeScore * 0.7 + colorScore * 0.3) * 100);
 
-      // Informació de categories
       let infoCat = '';
       const names = ['Blau','Vermell','Verd'];
       const partsModel = names.filter(n => modelCounts[n] > 0).map(n => `${n}:${modelCounts[n]}`);
