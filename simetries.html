@@ -42,12 +42,14 @@
     font:inherit; font-size:.85rem; padding:8px 12px; border-radius:9px;
     border:1px solid var(--line); background:#fff; color:var(--ink);
     cursor:pointer; transition:.15s;
+    display:inline-flex; align-items:center; gap:6px;
   }
   button:hover{background:#f3f4f6}
   button.primary{background:var(--accent); color:#fff; border-color:var(--accent)}
   button.primary:hover{filter:brightness(1.05)}
   button.ok{background:var(--accent2); color:#fff; border-color:var(--accent2)}
   button.active{background:var(--accent); color:#fff; border-color:var(--accent)}
+  button svg{width:18px; height:18px; display:block; flex:0 0 auto}
   input[type=range]{width:100%}
   .swatch{
     width:34px; height:34px; border-radius:8px; border:2px solid var(--line);
@@ -99,10 +101,35 @@
     <aside class="toolbar">
       <div class="group">
         <label>Eines</label>
-        <button id="brushBtn" class="tool active">🖌️ Pinzell</button>
-        <button id="bucketBtn" class="tool">🪣 Omple (bucket)</button>
-        <button id="eraserBtn" class="tool">🧽 Goma</button>
-        <button id="pickBtn" class="tool">💧 Mostra color</button>
+        <button id="brushBtn" class="tool active">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9.06 11.9l8.07-8.06a2.85 2.85 0 1 1 4.03 4.03l-8.06 8.08"/>
+            <path d="M7.07 14.94c-1.66 0-3 1.35-3 3.02 0 1.33-2.5 1.52-2 2.02 1.08 1.1 2.49 2.02 4 2.02 2.2 0 4-1.8 4-4.04a3.01 3.01 0 0 0-3-3.02z"/>
+          </svg>
+          Pinzell
+        </button>
+        <button id="bucketBtn" class="tool" title="Omple la regió tancada (pot amb gota)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3.5 10.5 L10.5 3.5 L16.5 9.5 L9.5 16.5 Z"/>
+            <path d="M16.5 9.5 C18.5 11 20 12.5 20 15 A2.5 2.5 0 0 1 15 15 C15 12.5 16.5 11 16.5 9.5 Z" fill="currentColor" fill-opacity="0.15"/>
+            <circle cx="20" cy="15" r="0.9" fill="currentColor" stroke="none"/>
+            <path d="M7 4.5 L5.5 6" />
+          </svg>
+          Omple
+        </button>
+        <button id="eraserBtn" class="tool" title="Esborra la regió tancada (com el pot, però esborrant)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 20H7L3 16a2 2 0 0 1 0-2.83l9.17-9.17a2 2 0 0 1 2.83 0L21 10a2 2 0 0 1 0 2.83L13 21"/>
+            <path d="M6 10l7 7"/>
+          </svg>
+          Goma
+        </button>
+        <button id="pickBtn" class="tool">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>
+          </svg>
+          Mostra color
+        </button>
       </div>
 
       <div class="group">
@@ -111,9 +138,9 @@
       </div>
 
       <div class="group">
-        <label>Tolerància d'ompliment: <span id="tolVal">28</span></label>
+        <label>Tolerància d'ompliment / goma: <span id="tolVal">28</span></label>
         <input type="range" id="tol" min="0" max="120" value="28">
-        <div class="hint">Més alt = omple zones amb colors semblants. Si l'ompliment "surt" de la regió, baixa-la.</div>
+        <div class="hint">Més alt = omple (o esborra) zones amb colors semblants. Si l'ompliment "surt" de la regió, baixa-la.</div>
       </div>
 
       <div class="group">
@@ -278,7 +305,6 @@
   // ---------- Detecció de la meitat de l'alumne ----------
   // La meitat amb MÉS COLOR SATURAT = MODEL (acolorida)
   // La meitat amb MENYS COLOR = ALUMNE (blanca, per pintar)
-  // (Les línies negres/grises no compten: són iguals a les dues meitats.)
   let studentHalf = 'right'; // 'left' o 'right'
   function detectStudentHalf(){
     try{
@@ -298,15 +324,12 @@
           if (a < 10) continue;
           const mx = Math.max(r, g, b);
           const mn = Math.min(r, g, b);
-          const sat = mx - mn;           // saturació
-          // Només comptem píxels amb color clarament saturat (no negre/gris/blanc)
+          const sat = mx - mn;
           if (sat > 40 && mx > 60){
             if (x < m) leftColor++; else rightColor++;
           }
         }
       }
-      // La meitat amb MÉS color és el model.
-      // Per tant, l'alumne és la CONTRÀRIA.
       studentHalf = (leftColor > rightColor) ? 'right' : 'left';
     }catch(e){
       studentHalf = 'right';
@@ -324,7 +347,6 @@
     return x >= mid;
   }
 
-  // Reflex HORIZONTAL respecte de l'eix vertical
   function reflectX(x){
     return (studentHalf === 'left') ? (x + mid) : (x - mid);
   }
@@ -354,11 +376,12 @@
     if (mirror) drawOne(reflectX(a.x), a.y, reflectX(b.x), b.y);
   }
 
-  // ---------- OMPLIMENT (bucket fill) ----------
-  function bucketFill(px, py){
+  // ---------- OMPLIMENT / ESBORRAT PER REGIÓ ----------
+  // mode: 'fill' (pinta del color actual) o 'erase' (esborra la regió)
+  function floodRegion(px, py, mode){
     px = Math.round(px); py = Math.round(py);
     if (px < 0 || py < 0 || px >= W || py >= H) return;
-    if (!inStudentHalf(px)) return;  // només a la meitat de l'alumne
+    if (!inStudentHalf(px)) return;
 
     // Composició: imatge original + capa de l'alumne
     const comp = document.createElement('canvas');
@@ -397,10 +420,15 @@
       if (x < leftLimit || x >= rightLimit) continue;
 
       const i = p * 4;
-      data[i]   = tr;
-      data[i+1] = tg;
-      data[i+2] = tb;
-      data[i+3] = 255;
+      if (mode === 'fill'){
+        data[i]   = tr;
+        data[i+1] = tg;
+        data[i+2] = tb;
+        data[i+3] = 255;
+      } else {
+        // erase: marquem com a transparent
+        data[i] = data[i+1] = data[i+2] = data[i+3] = 0;
+      }
 
       const neighbors = [];
       if (x > 0)      neighbors.push(p - 1);
@@ -420,21 +448,25 @@
       }
     }
 
-    // Transferim els píxels omplerts a la capa de l'alumne
+    // Transferim a la capa de l'alumne
     const layerData = lctx.getImageData(0, 0, W, H);
     const ld = layerData.data;
 
     for (let p = 0; p < W * H; p++){
       if (!visited[p]) continue;
       const i = p * 4;
-      ld[i]   = tr;
-      ld[i+1] = tg;
-      ld[i+2] = tb;
-      ld[i+3] = 255;
+      if (mode === 'fill'){
+        ld[i]   = tr;
+        ld[i+1] = tg;
+        ld[i+2] = tb;
+        ld[i+3] = 255;
+      } else {
+        ld[i] = ld[i+1] = ld[i+2] = ld[i+3] = 0;
+      }
     }
     lctx.putImageData(layerData, 0, 0);
 
-    // Mode mirall: reflectir l'ompliment a l'altra meitat
+    // Mode mirall: reflectir també a l'altra meitat
     if (mirror){
       const layerData2 = lctx.getImageData(0, 0, W, H);
       const ld2 = layerData2.data;
@@ -445,10 +477,14 @@
         const rx = Math.round(reflectX(x));
         if (rx < 0 || rx >= W) continue;
         const ri = (y * W + rx) * 4;
-        ld2[ri]   = tr;
-        ld2[ri+1] = tg;
-        ld2[ri+2] = tb;
-        ld2[ri+3] = 255;
+        if (mode === 'fill'){
+          ld2[ri]   = tr;
+          ld2[ri+1] = tg;
+          ld2[ri+2] = tb;
+          ld2[ri+3] = 255;
+        } else {
+          ld2[ri] = ld2[ri+1] = ld2[ri+2] = ld2[ri+3] = 0;
+        }
       }
       lctx.putImageData(layerData2, 0, 0);
     }
@@ -470,7 +506,13 @@
     if (!inStudentHalf(p.x)) return;
 
     if (tool === 'bucket'){
-      bucketFill(p.x, p.y);
+      floodRegion(p.x, p.y, 'fill');
+      return;
+    }
+
+    if (tool === 'eraser'){
+      // La goma ara és tipus bucket: esborra la regió tancada
+      floodRegion(p.x, p.y, 'erase');
       return;
     }
 
