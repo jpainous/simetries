@@ -276,8 +276,9 @@
   }
 
   // ---------- Detecció de la meitat de l'alumne ----------
-  // La meitat amb MÉS tinta = MODEL (acolorida)
-  // La meitat amb MENYS tinta = ALUMNE (blanca, per pintar)
+  // La meitat amb MÉS COLOR SATURAT = MODEL (acolorida)
+  // La meitat amb MENYS COLOR = ALUMNE (blanca, per pintar)
+  // (Les línies negres/grises no compten: són iguals a les dues meitats.)
   let studentHalf = 'right'; // 'left' o 'right'
   function detectStudentHalf(){
     try{
@@ -288,20 +289,25 @@
       const tctx = tmp.getContext('2d', {willReadFrequently:true});
       tctx.drawImage(img, 0, 0, tw, th);
       const data = tctx.getImageData(0, 0, tw, th).data;
-      let leftInk = 0, rightInk = 0;
+      let leftColor = 0, rightColor = 0;
       const m = Math.floor(tw / 2);
       for (let y = 0; y < th; y++){
         for (let x = 0; x < tw; x++){
           const i = (y * tw + x) * 4;
           const r = data[i], g = data[i+1], b = data[i+2], a = data[i+3];
           if (a < 10) continue;
-          if (!(r < 245 || g < 245 || b < 245)) continue;
-          if (x < m) leftInk++; else rightInk++;
+          const mx = Math.max(r, g, b);
+          const mn = Math.min(r, g, b);
+          const sat = mx - mn;           // saturació
+          // Només comptem píxels amb color clarament saturat (no negre/gris/blanc)
+          if (sat > 40 && mx > 60){
+            if (x < m) leftColor++; else rightColor++;
+          }
         }
       }
-      // La meitat amb MÉS tinta és el model.
+      // La meitat amb MÉS color és el model.
       // Per tant, l'alumne és la CONTRÀRIA.
-      studentHalf = (leftInk > rightInk) ? 'right' : 'left';
+      studentHalf = (leftColor > rightColor) ? 'right' : 'left';
     }catch(e){
       studentHalf = 'right';
     }
