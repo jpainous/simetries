@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Simetries — pintar el mirall</title>
+<title>Simetries — eix vertical + ompliment</title>
 <style>
   :root{
     --bg:#f4f6fb; --card:#ffffff; --ink:#1f2937; --muted:#6b7280;
@@ -16,9 +16,9 @@
   }
   h1{font-size:1.25rem; margin:0 0 4px}
   .sub{color:var(--muted); font-size:.9rem; margin-bottom:14px}
-  .wrap{max-width:1100px; margin:0 auto}
-  .layout{display:grid; grid-template-columns:1fr 260px; gap:16px}
-  @media (max-width:820px){ .layout{grid-template-columns:1fr} }
+  .wrap{max-width:1150px; margin:0 auto}
+  .layout{display:grid; grid-template-columns:1fr 270px; gap:16px}
+  @media (max-width:860px){ .layout{grid-template-columns:1fr} }
 
   .stage{
     background:var(--card); border:1px solid var(--line); border-radius:14px;
@@ -54,7 +54,6 @@
     cursor:pointer; padding:0; position:relative;
   }
   .swatch.active{outline:3px solid var(--accent); outline-offset:1px}
-  .swatch span{position:absolute; inset:0; border-radius:6px}
 
   .nav{display:flex; gap:8px; align-items:center; justify-content:space-between}
   .nav .counter{font-size:.85rem; color:var(--muted)}
@@ -66,19 +65,18 @@
   .result.mid{background:#fffbeb; border-color:#fcd34d}
   .result.bad{background:#fef2f2; border-color:#fca5a5}
   .hint{font-size:.78rem; color:var(--muted); line-height:1.35}
-  .legend{display:flex; gap:10px; font-size:.75rem; color:var(--muted)}
+  .legend{display:flex; gap:10px; font-size:.75rem; color:var(--muted); flex-wrap:wrap}
   .dot{width:10px; height:10px; border-radius:50%; display:inline-block; margin-right:4px}
   .spinner{
     position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
     background:#fff; color:var(--muted); font-size:.9rem;
   }
-  .badge{font-size:.72rem; background:#eef2ff; color:#3730a3; padding:2px 8px; border-radius:999px}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>🪞 Simetries — pintar la meitat del mirall</h1>
-  <div class="sub">La part acolorida és el model. Pinta l'altra meitat <strong>reflectida respecte de la línia horària del mig</strong>.</div>
+  <h1>🪞 Simetries — eix VERTICAL (mirall esquerra ↔ dreta)</h1>
+  <div class="sub">La meitat acolorida és el model. Pinta l'altra meitat <strong>reflectida respecte de la línia VERTICAL del mig</strong>. Pots fer servir el pinzell o l'ompliment (bucket) per regions tancades.</div>
 
   <div class="layout">
     <div class="stage">
@@ -94,7 +92,7 @@
       <div class="legend" style="margin-top:10px">
         <span><i class="dot" style="background:#f59e0b"></i>Zona acolorida (model)</span>
         <span><i class="dot" style="background:#e5e7eb"></i>Zona per pintar</span>
-        <span><i class="dot" style="background:#2563eb"></i>Traç del pinzell</span>
+        <span><i class="dot" style="background:#2563eb"></i>Traç / ompliment</span>
       </div>
     </div>
 
@@ -102,6 +100,7 @@
       <div class="group">
         <label>Eines</label>
         <button id="brushBtn" class="tool active">🖌️ Pinzell</button>
+        <button id="bucketBtn" class="tool">🪣 Omple (bucket)</button>
         <button id="eraserBtn" class="tool">🧽 Goma</button>
         <button id="pickBtn" class="tool">💧 Mostra color</button>
       </div>
@@ -109,6 +108,12 @@
       <div class="group">
         <label>Gruix del traç: <span id="sizeVal">14</span> px</label>
         <input type="range" id="size" min="4" max="60" value="14">
+      </div>
+
+      <div class="group">
+        <label>Tolerància d'ompliment: <span id="tolVal">28</span></label>
+        <input type="range" id="tol" min="0" max="120" value="28">
+        <div class="hint">Més alt = omple zones amb colors semblants. Si l'ompliment "surt" de la regió, baixa-la.</div>
       </div>
 
       <div class="group">
@@ -130,7 +135,7 @@
       <div class="group">
         <label>Mode mirall (opcional)</label>
         <button id="mirrorBtn">🔁 Mirall: OFF</button>
-        <div class="hint">Si l'actives, el que pintes a la meitat de l'alumne es reflecteix automàticament a l'altra meitat (útil per practicar).</div>
+        <div class="hint">Si l'actives, el que pintes a la meitat de l'alumne es reflecteix automàticament a l'altra (útil per practicar).</div>
       </div>
 
       <div class="group">
@@ -152,8 +157,7 @@
   const URLS = Array.from({length:10}, (_,i) => `https://jpainous.github.io/simetries/simetries1_${i}.png`);
 
   const cv = document.getElementById('cv');
-  const ctx = cv.getContext('2d');
-  const holder = document.getElementById('holder');
+  const ctx = cv.getContext('2d', {willReadFrequently:true});
   const spin = document.getElementById('spin');
   const idxEl = document.getElementById('idx');
   const totalEl = document.getElementById('total');
@@ -163,16 +167,16 @@
 
   let img = new Image();
   let current = 0;
-  let W = 0, H = 0, half = 0;
+  let W = 0, H = 0, mid = 0;
 
-  // Capa de dibuix de l'alumne (per separat, per poder comprovar i desfer)
+  // Capa de l'alumne
   const layer = document.createElement('canvas');
-  const lctx = layer.getContext('2d');
+  const lctx = layer.getContext('2d', {willReadFrequently:true});
 
-  // Estat d'eines
-  let tool = 'brush';       // brush | eraser | picker
+  let tool = 'brush';       // brush | bucket | eraser | picker
   let color = '#2563eb';
   let size = 14;
+  let tol = 28;
   let mirror = false;
   let drawing = false;
   let last = null;
@@ -193,22 +197,20 @@
     img.onload = () => {
       W = img.naturalWidth;
       H = img.naturalHeight;
-      // Si l'amplada és excessiva, limitem per rendiment
       const maxW = 1400;
       if (W > maxW){
         const s = maxW / W;
         W = Math.round(W * s); H = Math.round(H * s);
       }
-      half = Math.floor(H / 2);
+      mid = Math.floor(W / 2);   // ARA: eix VERTICAL
 
       cv.width = W; cv.height = H;
       layer.width = W; layer.height = H;
       lctx.clearRect(0, 0, W, H);
 
       spin.style.display = 'none';
+      detectStudentHalf();
       redraw();
-      // Netegem la zona de l'alumne? No: es pinta sobre la imatge.
-      // Guardem estat inicial per si de cas.
       pushHistory();
     };
     img.onerror = () => {
@@ -220,19 +222,17 @@
   // ---------- Dibuix ----------
   function redraw(){
     ctx.clearRect(0, 0, W, H);
-    // Imatge original
     if (img.complete && img.naturalWidth) ctx.drawImage(img, 0, 0, W, H);
-    // Capa de l'alumne
     ctx.drawImage(layer, 0, 0);
 
-    // Línia horitzontal del mig (marcada suaument)
+    // Línia VERTICAL del mig
     ctx.save();
     ctx.strokeStyle = 'rgba(37,99,235,.55)';
     ctx.lineWidth = Math.max(1, W/700);
-    ctx.setLineDash([W/60, W/90]);
+    ctx.setLineDash([H/60, H/90]);
     ctx.beginPath();
-    ctx.moveTo(0, half);
-    ctx.lineTo(W, half);
+    ctx.moveTo(mid, 0);
+    ctx.lineTo(mid, H);
     ctx.stroke();
     ctx.restore();
   }
@@ -241,7 +241,7 @@
     try{
       history.push(layer.toDataURL('image/png'));
       if (history.length > 25) history.shift();
-    }catch(e){ /* cross-origin */ }
+    }catch(e){}
   }
 
   function restore(dataUrl){
@@ -259,53 +259,52 @@
     const r = cv.getBoundingClientRect();
     const clientX = e.touches ? e.touches[0].clientX : e.clientX;
     const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-    const x = (clientX - r.left) * (cv.width / r.width);
-    const y = (clientY - r.top) * (cv.height / r.height);
-    return {x, y};
+    return {
+      x: (clientX - r.left) * (cv.width / r.width),
+      y: (clientY - r.top) * (cv.height / r.height)
+    };
   }
 
-  // Determina si el punt cau a la meitat de l'alumne.
-  // Heurística: la meitat "model" és la que té més píxels no blancs.
-  // Ho calculem un cop per imatge.
-  let studentHalf = 'bottom'; // 'top' o 'bottom'
+  // Detecció de la meitat de l'alumne (ara esquerra/dreta)
+  let studentHalf = 'right'; // 'left' o 'right'
   function detectStudentHalf(){
     try{
+      const tw = Math.min(W, 300);
+      const th = Math.round(H * (tw / W));
       const tmp = document.createElement('canvas');
-      const tw = Math.min(W, 300), th = Math.round(H * (tw / W));
       tmp.width = tw; tmp.height = th;
       const tctx = tmp.getContext('2d');
       tctx.drawImage(img, 0, 0, tw, th);
       const data = tctx.getImageData(0, 0, tw, th).data;
-      let topInk = 0, botInk = 0;
-      const mid = Math.floor(th / 2);
+      let leftInk = 0, rightInk = 0;
+      const m = Math.floor(tw / 2);
       for (let y = 0; y < th; y++){
         for (let x = 0; x < tw; x++){
           const i = (y * tw + x) * 4;
           const r = data[i], g = data[i+1], b = data[i+2], a = data[i+3];
           if (a < 10) continue;
-          const isInk = (r < 245 || g < 245 || b < 245);
-          if (!isInk) continue;
-          if (y < mid) topInk++; else botInk++;
+          if (!(r < 245 || g < 245 || b < 245)) continue;
+          if (x < m) leftInk++; else rightInk++;
         }
       }
-      // La meitat amb MENYS tinta és la de l'alumne
-      studentHalf = (topInk < botInk) ? 'top' : 'bottom';
+      // La meitat amb MENYS tinta = la de l'alumne
+      studentHalf = (leftInk < rightInk) ? 'left' : 'right';
     }catch(e){
-      // Si és cross-origin sense CORS, no podem llegir píxels: assumim bottom
-      studentHalf = 'bottom';
+      studentHalf = 'right';
     }
   }
 
-  function inStudentHalf(y){
-    if (studentHalf === 'top') return y < half;
-    return y >= half;
+  function inStudentHalf(x){
+    if (studentHalf === 'left') return x < mid;
+    return x >= mid;
   }
 
-  function reflectY(y){
-    return (studentHalf === 'top') ? (y + half) : (y - half);
+  // Reflex HORIZONTAL respecte de l'eix vertical
+  function reflectX(x){
+    return (studentHalf === 'left') ? (x + mid) : (x - mid);
   }
 
-  // ---------- Pintar ----------
+  // ---------- Pintar amb pinzell ----------
   function strokeSegment(a, b){
     const drawOne = (ax, ay, bx, by) => {
       lctx.save();
@@ -327,13 +326,137 @@
     };
 
     drawOne(a.x, a.y, b.x, b.y);
-
-    if (mirror){
-      // Reflex vertical respecte de la línia del mig
-      drawOne(a.x, reflectY(a.y), b.x, reflectY(b.y));
-    }
+    if (mirror) drawOne(reflectX(a.x), a.y, reflectX(b.x), b.y);
   }
 
+  // ---------- OMPLIMENT (bucket fill) ----------
+  // Omple la regió connectada del canvas de treball (imatge + capa de l'alumne)
+  // que tingui un color similar al punt clicat, dins de la meitat de l'alumne.
+  function bucketFill(px, py){
+    px = Math.round(px); py = Math.round(py);
+    if (px < 0 || py < 0 || px >= W || py >= H) return;
+    if (!inStudentHalf(px)) return;  // només a la meitat de l'alumne
+
+    // Composició: imatge original + capa de l'alumne
+    const comp = document.createElement('canvas');
+    comp.width = W; comp.height = H;
+    const cctx = comp.getContext('2d', {willReadFrequently:true});
+    if (img.complete && img.naturalWidth) cctx.drawImage(img, 0, 0, W, H);
+    cctx.drawImage(layer, 0, 0);
+    const imgData = cctx.getImageData(0, 0, W, H);
+    const data = imgData.data;
+
+    const si = (py * W + px) * 4;
+    const sr = data[si], sg = data[si+1], sb = data[si+2], sa = data[si+3];
+
+    // Color objectiu (del pinzell)
+    const tr = parseInt(color.slice(1,3), 16);
+    const tg = parseInt(color.slice(3,5), 16);
+    const tb = parseInt(color.slice(5,7), 16);
+
+    function match(i){
+      const r = data[i], g = data[i+1], b = data[i+2], a = data[i+3];
+      // Si el color original és transparent/blanc, tractem el fons com a blanc
+      const dr = Math.abs(r - sr), dg = Math.abs(g - sg), db = Math.abs(b - sb), da = Math.abs(a - sa);
+      return (dr <= tol && dg <= tol && db <= tol && da <= tol);
+    }
+
+    const visited = new Uint8Array(W * H);
+    const stack = [py * W + px];
+    visited[py * W + px] = 1;
+
+    // Límit dur: no travessar l'eix vertical (no envair la meitat model)
+    const leftLimit  = (studentHalf === 'left') ? 0 : mid;
+    const rightLimit = (studentHalf === 'left') ? mid : W;
+
+    while (stack.length){
+      const p = stack.pop();
+      const x = p % W;
+      const y = (p - x) / W;
+
+      if (x < leftLimit || x >= rightLimit) continue;
+
+      const i = p * 4;
+      // Pinta el píxel
+      data[i]   = tr;
+      data[i+1] = tg;
+      data[i+2] = tb;
+      data[i+3] = 255;
+
+      // Veïns
+      const neighbors = [];
+      if (x > 0)      neighbors.push(p - 1);
+      if (x < W - 1)  neighbors.push(p + 1);
+      if (y > 0)      neighbors.push(p - W);
+      if (y < H - 1)  neighbors.push(p + W);
+
+      for (const n of neighbors){
+        if (visited[n]) continue;
+        const nx = n % W;
+        if (nx < leftLimit || nx >= rightLimit) continue;
+        const ni = n * 4;
+        if (match(ni)){
+          visited[n] = 1;
+          stack.push(n);
+        }
+      }
+    }
+
+    // Ara hem de "transferir" només els píxels omplerts a la capa de l'alumne.
+    // Per fer-ho, llegim la capa actual i hi afegim els píxels on el color ha canviat.
+    const layerData = lctx.getImageData(0, 0, W, H);
+    const ld = layerData.data;
+
+    // Tornem a recórrer els visitats per pintar-los a la capa
+    // (només aquells que realment s'han omplert; com que match() és determinista,
+    //  n'hi ha prou amb visitats)
+    for (let p = 0; p < W * H; p++){
+      if (!visited[p]) continue;
+      const i = p * 4;
+      // Només escrivim a la capa si el píxel original era "fons" (no una línia fosca)
+      // Per simplificar, escrivim sempre el color de l'ompliment.
+      ld[i]   = tr;
+      ld[i+1] = tg;
+      ld[i+2] = tb;
+      ld[i+3] = 255;
+    }
+    lctx.putImageData(layerData, 0, 0);
+
+    // Mode mirall: reflectir l'ompliment a l'altra meitat
+    if (mirror){
+      // Fem el mateix ompliment des del punt reflectit, però a la meitat contrària.
+      // Com que bucketFill només actua dins de la meitat de l'alumne, cal fer-ho
+      // manualment: copiem la regió omplerta i la reflectim.
+      const rx = Math.round(reflectX(px));
+      // Dibuixem la regió omplerta reflectida: llegim la capa i la invertim horitzontalment
+      // respecte de l'eix mid.
+      const snap = document.createElement('canvas');
+      snap.width = W; snap.height = H;
+      const sctx = snap.getContext('2d');
+      sctx.drawImage(layer, 0, 0);
+      const sdata = sctx.getImageData(0, 0, W, H);
+      const sd = sdata.data;
+      // Per a cada píxel de la meitat de l'alumne que acabem d'omplir, escrivim el reflex
+      for (let p = 0; p < W * H; p++){
+        if (!visited[p]) continue;
+        const x = p % W;
+        const y = (p - x) / W;
+        const rx2 = Math.round(reflectX(x));
+        if (rx2 < 0 || rx2 >= W) continue;
+        const ri = (y * W + rx2) * 4;
+        ld[ri]   = tr;
+        ld[ri+1] = tg;
+        ld[ri+2] = tb;
+        ld[ri+3] = 255;
+      }
+      lctx.putImageData(layerData, 0, 0);
+    }
+
+    redraw();
+    pushHistory();
+  }
+
+  // ---------- Esdeveniments ----------
   function onDown(e){
     e.preventDefault();
     const p = pos(e);
@@ -343,10 +466,10 @@
       return;
     }
 
-    // Només permet pintar a la meitat de l'alumne
-    if (!inStudentHalf(p.y)){
-      // Si està al mirall desactivat, ignorem. Si mirror ON, també ignorem
-      // perquè el reflex es fa sol.
+    if (!inStudentHalf(p.x)) return;
+
+    if (tool === 'bucket'){
+      bucketFill(p.x, p.y);
       return;
     }
 
@@ -360,11 +483,7 @@
     if (!drawing) return;
     e.preventDefault();
     const p = pos(e);
-    if (!inStudentHalf(p.y)) {
-      // Si surt de la zona, aturem el segment per no pintar fora
-      last = null;
-      return;
-    }
+    if (!inStudentHalf(p.x)){ last = null; return; }
     if (last) strokeSegment(last, p);
     else strokeSegment(p, p);
     last = p;
@@ -387,9 +506,8 @@
       const tctx = tmp.getContext('2d');
       tctx.drawImage(img, sx, sy, 1, 1, 0, 0, 1, 1);
       const d = tctx.getImageData(0, 0, 1, 1).data;
-      if (d[3] < 10) return; // transparent
-      const hex = '#' + [d[0], d[1], d[2]].map(v => v.toString(16).padStart(2,'0')).join('');
-      color = hex;
+      if (d[3] < 10) return;
+      color = '#' + [d[0], d[1], d[2]].map(v => v.toString(16).padStart(2,'0')).join('');
       tool = 'brush';
       updateToolUI();
     }catch(e){
@@ -405,10 +523,9 @@
       return;
     }
     try{
-      // Escalem a una mida manejable per comparar
       const sw = Math.min(W, 400);
       const sh = Math.round(H * (sw / W));
-      const mid = Math.floor(sh / 2);
+      const m = Math.floor(sw / 2);
 
       const baseC = document.createElement('canvas');
       baseC.width = sw; baseC.height = sh;
@@ -422,25 +539,19 @@
       lx.drawImage(layer, 0, 0, sw, sh);
       const lay = lx.getImageData(0, 0, sw, sh).data;
 
-      // Construïm la imatge "esperada" a la meitat de l'alumne:
-      // reflex de la meitat model respecte de la línia del mig.
       let total = 0, ok = 0, painted = 0;
-      const thresh = 60; // tolerància per canal
+      const thresh = 60;
 
       for (let y = 0; y < sh; y++){
         for (let x = 0; x < sw; x++){
-          // Només mirem la meitat de l'alumne
-          const isStudent = (studentHalf === 'top') ? (y < mid) : (y >= mid);
+          const isStudent = (studentHalf === 'left') ? (x < m) : (x >= m);
           if (!isStudent) continue;
 
-          // Punt reflectit a la meitat model
-          const ry = (studentHalf === 'top') ? (y + mid) : (y - mid);
-          if (ry < 0 || ry >= sh) continue;
+          const rx = (studentHalf === 'left') ? (x + m) : (x - m);
+          if (rx < 0 || rx >= sw) continue;
 
-          const bi = (ry * sw + x) * 4;
+          const bi = (y * sw + rx) * 4;
           const br = base[bi], bg = base[bi+1], bb = base[bi+2], ba = base[bi+3];
-
-          // Considerem "tinta" del model els píxels no blancs i opacs
           const modelIsInk = ba > 20 && (br < 245 || bg < 245 || bb < 245);
 
           const li = (y * sw + x) * 4;
@@ -454,7 +565,6 @@
               if (dr <= thresh && dg <= thresh && db <= thresh) ok++;
             }
           } else {
-            // Zona blanca: si l'alumne ha pintat molt, penalitzem
             if (studentPainted && la > 80) painted++;
           }
         }
@@ -466,14 +576,13 @@
         return;
       }
 
-      // Penalització per pintar fora de lloc
       const penalty = Math.min(0.5, painted / total);
       const score = Math.max(0, Math.round((ok / total) * (1 - penalty) * 100));
 
       let cls = 'bad', msg = '';
       if (score >= 85){ cls = 'good'; msg = '🎉 Molt bé! Simetria gairebé perfecta.'; }
       else if (score >= 60){ cls = 'mid'; msg = '👍 Bon treball, però encara es pot ajustar.'; }
-      else { cls = 'bad'; msg = '🔁 Revisa la simetria: recorda que és un mirall respecte de la línia del mig.'; }
+      else { cls = 'bad'; msg = '🔁 Revisa la simetria: recorda que és un mirall respecte de l\'eix VERTICAL del mig.'; }
 
       resultEl.className = 'result ' + cls;
       resultEl.innerHTML = `<strong>${score}%</strong> d'encert.<br>${msg}`;
@@ -486,18 +595,25 @@
   // ---------- UI ----------
   function updateToolUI(){
     document.getElementById('brushBtn').classList.toggle('active', tool === 'brush');
+    document.getElementById('bucketBtn').classList.toggle('active', tool === 'bucket');
     document.getElementById('eraserBtn').classList.toggle('active', tool === 'eraser');
     document.getElementById('pickBtn').classList.toggle('active', tool === 'picker');
     document.querySelectorAll('.swatch').forEach(s => s.classList.toggle('active', s.dataset.color === color));
   }
 
   document.getElementById('brushBtn').onclick = () => { tool = 'brush'; updateToolUI(); };
+  document.getElementById('bucketBtn').onclick = () => { tool = 'bucket'; updateToolUI(); };
   document.getElementById('eraserBtn').onclick = () => { tool = 'eraser'; updateToolUI(); };
   document.getElementById('pickBtn').onclick = () => { tool = 'picker'; updateToolUI(); };
 
   document.getElementById('size').oninput = (e) => {
     size = +e.target.value;
     document.getElementById('sizeVal').textContent = size;
+  };
+
+  document.getElementById('tol').oninput = (e) => {
+    tol = +e.target.value;
+    document.getElementById('tolVal').textContent = tol;
   };
 
   document.querySelectorAll('.swatch').forEach(sw => {
@@ -540,35 +656,15 @@
     a.click();
   };
 
-  document.getElementById('prev').onclick = () => {
-    loadImage((current - 1 + URLS.length) % URLS.length);
-  };
-  document.getElementById('next').onclick = () => {
-    loadImage((current + 1) % URLS.length);
-  };
+  document.getElementById('prev').onclick = () => loadImage((current - 1 + URLS.length) % URLS.length);
+  document.getElementById('next').onclick = () => loadImage((current + 1) % URLS.length);
 
-  // Esdeveniments de dibuix
   cv.addEventListener('mousedown', onDown);
   cv.addEventListener('mousemove', onMove);
   window.addEventListener('mouseup', onUp);
   cv.addEventListener('touchstart', onDown, {passive:false});
   cv.addEventListener('touchmove', onMove, {passive:false});
   window.addEventListener('touchend', onUp);
-
-  // Detecció de meitat al carregar
-  const origOnload = null;
-
-  // En acabar de carregar cada imatge, detectem la meitat de l'alumne
-  const _load = loadImage;
-  loadImage = function(i){
-    _load(i);
-    const iv = setInterval(() => {
-      if (img.complete && img.naturalWidth){
-        clearInterval(iv);
-        detectStudentHalf();
-      }
-    }, 100);
-  };
 
   // Inici
   loadImage(0);
