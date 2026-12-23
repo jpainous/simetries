@@ -8,6 +8,7 @@
   :root{
     --bg:#f4f6fb; --card:#ffffff; --ink:#1f2937; --muted:#6b7280;
     --accent:#2563eb; --accent2:#16a34a; --line:#e5e7eb;
+    --warn:#f59e0b; --warn-bg:#fffbeb; --warn-border:#fbbf24;
   }
   *{box-sizing:border-box}
   body{
@@ -17,7 +18,7 @@
   h1{font-size:1.25rem; margin:0 0 4px}
   .sub{color:var(--muted); font-size:.9rem; margin-bottom:14px}
   .wrap{max-width:1150px; margin:0 auto}
-  .layout{display:grid; grid-template-columns:1fr 280px; gap:16px}
+  .layout{display:grid; grid-template-columns:1fr 300px; gap:16px}
   @media (max-width:860px){ .layout{grid-template-columns:1fr} }
 
   .stage{
@@ -73,6 +74,35 @@
     position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
     background:#fff; color:var(--muted); font-size:.9rem;
   }
+
+  /* ---- TARGETA DESTACADA: MEITAT A PINTAR ---- */
+  .half-card{
+    background:var(--warn-bg);
+    border:2px solid var(--warn-border);
+    border-radius:12px;
+    padding:12px;
+    display:flex; flex-direction:column; gap:10px;
+    box-shadow:0 3px 12px rgba(245,158,11,.18);
+  }
+  .half-card .hc-title{
+    font-size:.8rem; font-weight:700; letter-spacing:.5px;
+    text-transform:uppercase; color:#92400e;
+    display:flex; align-items:center; gap:6px;
+  }
+  .half-card .hc-title svg{width:16px; height:16px}
+  .half-card .hc-btn{
+    width:100%; justify-content:center;
+    background:#fff; border:2px solid var(--warn);
+    color:#92400e; font-weight:700; font-size:.95rem;
+    padding:12px 14px; border-radius:10px;
+  }
+  .half-card .hc-btn:hover{background:#fef3c7}
+  .half-card .hc-btn .half-name{
+    display:inline-block; padding:2px 10px; border-radius:999px;
+    background:var(--warn); color:#fff; font-weight:800;
+    font-size:1rem; margin-left:4px; min-width:72px; text-align:center;
+  }
+  .half-card .hint{color:#92400e}
 </style>
 </head>
 <body>
@@ -99,6 +129,24 @@
     </div>
 
     <aside class="toolbar">
+
+      <!-- TARGETA DESTACADA: MEITAT A PINTAR -->
+      <div class="half-card">
+        <div class="hc-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3v18"/>
+            <path d="M7 8l-4 4 4 4"/>
+            <path d="M17 8l4 4-4 4"/>
+          </svg>
+          Meitat a pintar
+        </div>
+        <button id="swapHalfBtn" class="hc-btn">
+          🔄 Canvia la meitat
+          <span class="half-name" id="halfLabel">Dreta</span>
+        </button>
+        <div class="hint">Per defecte es pinta la meitat <strong>dreta</strong>. Si la teva làmima té el model a la dreta, canvia-ho aquí.</div>
+      </div>
+
       <div class="group">
         <label>Eines</label>
         <button id="brushBtn" class="tool active">
@@ -157,12 +205,6 @@
         <label>Accions</label>
         <button id="undoBtn">↶ Desfer</button>
         <button id="clearBtn">🗑️ Esborrar tot</button>
-      </div>
-
-      <div class="group">
-        <label>Meitat a pintar</label>
-        <button id="swapHalfBtn">🔄 Canvia la meitat (ara: <span id="halfLabel">dreta</span>)</button>
-        <div class="hint">Si la detecció automàtica falla, força aquí quina meitat és la de l'alumne.</div>
       </div>
 
       <div class="group">
@@ -244,6 +286,10 @@
 
       spin.style.display = 'none';
 
+      // Per defecte, meitat DRETA (tal com demana l'usuari).
+      // Només si la detecció automàtica pot llegir píxels (CORS ok) i troba
+      // que el model és a la dreta, canvia a esquerra.
+      studentHalf = 'right';
       detectStudentHalf();
       updateHalfLabel();
 
@@ -305,6 +351,7 @@
   // ---------- Detecció de la meitat de l'alumne ----------
   // La meitat amb MÉS COLOR SATURAT = MODEL (acolorida)
   // La meitat amb MENYS COLOR = ALUMNE (blanca, per pintar)
+  // Per defecte: 'right' (dreta).
   let studentHalf = 'right'; // 'left' o 'right'
   function detectStudentHalf(){
     try{
@@ -330,15 +377,25 @@
           }
         }
       }
-      studentHalf = (leftColor > rightColor) ? 'right' : 'left';
+      // Si la meitat ESQUERRA té més color, llavors el model és a l'esquerra
+      // i l'alumne és la DRETA (que ja és el valor per defecte).
+      // Si la meitat DRETA té més color, el model és a la dreta
+      // i l'alumne és l'ESQUERRA.
+      // Només canviem el valor per defecte si tenim prou evidència.
+      if (rightColor > leftColor * 1.2){
+        studentHalf = 'left';
+      } else {
+        studentHalf = 'right';
+      }
     }catch(e){
+      // CORS o error: mantenim el valor per defecte 'right'
       studentHalf = 'right';
     }
   }
 
   function updateHalfLabel(){
     if (halfLabelEl){
-      halfLabelEl.textContent = (studentHalf === 'left') ? 'esquerra' : 'dreta';
+      halfLabelEl.textContent = (studentHalf === 'left') ? 'Esquerra' : 'Dreta';
     }
   }
 
@@ -377,13 +434,11 @@
   }
 
   // ---------- OMPLIMENT / ESBORRAT PER REGIÓ ----------
-  // mode: 'fill' (pinta del color actual) o 'erase' (esborra la regió)
   function floodRegion(px, py, mode){
     px = Math.round(px); py = Math.round(py);
     if (px < 0 || py < 0 || px >= W || py >= H) return;
     if (!inStudentHalf(px)) return;
 
-    // Composició: imatge original + capa de l'alumne
     const comp = document.createElement('canvas');
     comp.width = W; comp.height = H;
     const cctx = comp.getContext('2d', {willReadFrequently:true});
@@ -426,7 +481,6 @@
         data[i+2] = tb;
         data[i+3] = 255;
       } else {
-        // erase: marquem com a transparent
         data[i] = data[i+1] = data[i+2] = data[i+3] = 0;
       }
 
@@ -448,7 +502,6 @@
       }
     }
 
-    // Transferim a la capa de l'alumne
     const layerData = lctx.getImageData(0, 0, W, H);
     const ld = layerData.data;
 
@@ -466,7 +519,6 @@
     }
     lctx.putImageData(layerData, 0, 0);
 
-    // Mode mirall: reflectir també a l'altra meitat
     if (mirror){
       const layerData2 = lctx.getImageData(0, 0, W, H);
       const ld2 = layerData2.data;
@@ -511,7 +563,6 @@
     }
 
     if (tool === 'eraser'){
-      // La goma ara és tipus bucket: esborra la regió tancada
       floodRegion(p.x, p.y, 'erase');
       return;
     }
