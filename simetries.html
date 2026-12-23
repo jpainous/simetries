@@ -17,7 +17,7 @@
   h1{font-size:1.25rem; margin:0 0 4px}
   .sub{color:var(--muted); font-size:.9rem; margin-bottom:14px}
   .wrap{max-width:1150px; margin:0 auto}
-  .layout{display:grid; grid-template-columns:1fr 270px; gap:16px}
+  .layout{display:grid; grid-template-columns:1fr 280px; gap:16px}
   @media (max-width:860px){ .layout{grid-template-columns:1fr} }
 
   .stage{
@@ -133,6 +133,12 @@
       </div>
 
       <div class="group">
+        <label>Meitat a pintar</label>
+        <button id="swapHalfBtn">🔄 Canvia la meitat (ara: <span id="halfLabel">dreta</span>)</button>
+        <div class="hint">Si la detecció automàtica falla, força aquí quina meitat és la de l'alumne.</div>
+      </div>
+
+      <div class="group">
         <label>Mode mirall (opcional)</label>
         <button id="mirrorBtn">🔁 Mirall: OFF</button>
         <div class="hint">Si l'actives, el que pintes a la meitat de l'alumne es reflecteix automàticament a l'altra (útil per practicar).</div>
@@ -162,6 +168,7 @@
   const idxEl = document.getElementById('idx');
   const totalEl = document.getElementById('total');
   const resultEl = document.getElementById('result');
+  const halfLabelEl = document.getElementById('halfLabel');
 
   totalEl.textContent = URLS.length;
 
@@ -202,14 +209,17 @@
         const s = maxW / W;
         W = Math.round(W * s); H = Math.round(H * s);
       }
-      mid = Math.floor(W / 2);   // ARA: eix VERTICAL
+      mid = Math.floor(W / 2);   // eix VERTICAL
 
       cv.width = W; cv.height = H;
       layer.width = W; layer.height = H;
       lctx.clearRect(0, 0, W, H);
 
       spin.style.display = 'none';
+
       detectStudentHalf();
+      updateHalfLabel();
+
       redraw();
       pushHistory();
     };
@@ -265,7 +275,9 @@
     };
   }
 
-  // Detecció de la meitat de l'alumne (ara esquerra/dreta)
+  // ---------- Detecció de la meitat de l'alumne ----------
+  // La meitat amb MÉS tinta = MODEL (acolorida)
+  // La meitat amb MENYS tinta = ALUMNE (blanca, per pintar)
   let studentHalf = 'right'; // 'left' o 'right'
   function detectStudentHalf(){
     try{
@@ -273,7 +285,7 @@
       const th = Math.round(H * (tw / W));
       const tmp = document.createElement('canvas');
       tmp.width = tw; tmp.height = th;
-      const tctx = tmp.getContext('2d');
+      const tctx = tmp.getContext('2d', {willReadFrequently:true});
       tctx.drawImage(img, 0, 0, tw, th);
       const data = tctx.getImageData(0, 0, tw, th).data;
       let leftInk = 0, rightInk = 0;
@@ -287,10 +299,17 @@
           if (x < m) leftInk++; else rightInk++;
         }
       }
-      // La meitat amb MENYS tinta = la de l'alumne
-      studentHalf = (leftInk < rightInk) ? 'left' : 'right';
+      // La meitat amb MÉS tinta és el model.
+      // Per tant, l'alumne és la CONTRÀRIA.
+      studentHalf = (leftInk > rightInk) ? 'right' : 'left';
     }catch(e){
       studentHalf = 'right';
+    }
+  }
+
+  function updateHalfLabel(){
+    if (halfLabelEl){
+      halfLabelEl.textContent = (studentHalf === 'left') ? 'esquerra' : 'dreta';
     }
   }
 
@@ -330,8 +349,6 @@
   }
 
   // ---------- OMPLIMENT (bucket fill) ----------
-  // Omple la regió connectada del canvas de treball (imatge + capa de l'alumne)
-  // que tingui un color similar al punt clicat, dins de la meitat de l'alumne.
   function bucketFill(px, py){
     px = Math.round(px); py = Math.round(py);
     if (px < 0 || py < 0 || px >= W || py >= H) return;
@@ -349,14 +366,12 @@
     const si = (py * W + px) * 4;
     const sr = data[si], sg = data[si+1], sb = data[si+2], sa = data[si+3];
 
-    // Color objectiu (del pinzell)
     const tr = parseInt(color.slice(1,3), 16);
     const tg = parseInt(color.slice(3,5), 16);
     const tb = parseInt(color.slice(5,7), 16);
 
     function match(i){
       const r = data[i], g = data[i+1], b = data[i+2], a = data[i+3];
-      // Si el color original és transparent/blanc, tractem el fons com a blanc
       const dr = Math.abs(r - sr), dg = Math.abs(g - sg), db = Math.abs(b - sb), da = Math.abs(a - sa);
       return (dr <= tol && dg <= tol && db <= tol && da <= tol);
     }
@@ -365,7 +380,6 @@
     const stack = [py * W + px];
     visited[py * W + px] = 1;
 
-    // Límit dur: no travessar l'eix vertical (no envair la meitat model)
     const leftLimit  = (studentHalf === 'left') ? 0 : mid;
     const rightLimit = (studentHalf === 'left') ? mid : W;
 
@@ -377,13 +391,11 @@
       if (x < leftLimit || x >= rightLimit) continue;
 
       const i = p * 4;
-      // Pinta el píxel
       data[i]   = tr;
       data[i+1] = tg;
       data[i+2] = tb;
       data[i+3] = 255;
 
-      // Veïns
       const neighbors = [];
       if (x > 0)      neighbors.push(p - 1);
       if (x < W - 1)  neighbors.push(p + 1);
@@ -402,19 +414,13 @@
       }
     }
 
-    // Ara hem de "transferir" només els píxels omplerts a la capa de l'alumne.
-    // Per fer-ho, llegim la capa actual i hi afegim els píxels on el color ha canviat.
+    // Transferim els píxels omplerts a la capa de l'alumne
     const layerData = lctx.getImageData(0, 0, W, H);
     const ld = layerData.data;
 
-    // Tornem a recórrer els visitats per pintar-los a la capa
-    // (només aquells que realment s'han omplert; com que match() és determinista,
-    //  n'hi ha prou amb visitats)
     for (let p = 0; p < W * H; p++){
       if (!visited[p]) continue;
       const i = p * 4;
-      // Només escrivim a la capa si el píxel original era "fons" (no una línia fosca)
-      // Per simplificar, escrivim sempre el color de l'ompliment.
       ld[i]   = tr;
       ld[i+1] = tg;
       ld[i+2] = tb;
@@ -424,32 +430,21 @@
 
     // Mode mirall: reflectir l'ompliment a l'altra meitat
     if (mirror){
-      // Fem el mateix ompliment des del punt reflectit, però a la meitat contrària.
-      // Com que bucketFill només actua dins de la meitat de l'alumne, cal fer-ho
-      // manualment: copiem la regió omplerta i la reflectim.
-      const rx = Math.round(reflectX(px));
-      // Dibuixem la regió omplerta reflectida: llegim la capa i la invertim horitzontalment
-      // respecte de l'eix mid.
-      const snap = document.createElement('canvas');
-      snap.width = W; snap.height = H;
-      const sctx = snap.getContext('2d');
-      sctx.drawImage(layer, 0, 0);
-      const sdata = sctx.getImageData(0, 0, W, H);
-      const sd = sdata.data;
-      // Per a cada píxel de la meitat de l'alumne que acabem d'omplir, escrivim el reflex
+      const layerData2 = lctx.getImageData(0, 0, W, H);
+      const ld2 = layerData2.data;
       for (let p = 0; p < W * H; p++){
         if (!visited[p]) continue;
         const x = p % W;
         const y = (p - x) / W;
-        const rx2 = Math.round(reflectX(x));
-        if (rx2 < 0 || rx2 >= W) continue;
-        const ri = (y * W + rx2) * 4;
-        ld[ri]   = tr;
-        ld[ri+1] = tg;
-        ld[ri+2] = tb;
-        ld[ri+3] = 255;
+        const rx = Math.round(reflectX(x));
+        if (rx < 0 || rx >= W) continue;
+        const ri = (y * W + rx) * 4;
+        ld2[ri]   = tr;
+        ld2[ri+1] = tg;
+        ld2[ri+2] = tb;
+        ld2[ri+3] = 255;
       }
-      lctx.putImageData(layerData, 0, 0);
+      lctx.putImageData(layerData2, 0, 0);
     }
 
     redraw();
@@ -529,13 +524,13 @@
 
       const baseC = document.createElement('canvas');
       baseC.width = sw; baseC.height = sh;
-      const bctx = baseC.getContext('2d');
+      const bctx = baseC.getContext('2d', {willReadFrequently:true});
       bctx.drawImage(img, 0, 0, sw, sh);
       const base = bctx.getImageData(0, 0, sw, sh).data;
 
       const layC = document.createElement('canvas');
       layC.width = sw; layC.height = sh;
-      const lx = layC.getContext('2d');
+      const lx = layC.getContext('2d', {willReadFrequently:true});
       lx.drawImage(layer, 0, 0, sw, sh);
       const lay = lx.getImageData(0, 0, sw, sh).data;
 
@@ -634,6 +629,15 @@
     lctx.clearRect(0, 0, W, H);
     redraw();
     pushHistory();
+  };
+
+  document.getElementById('swapHalfBtn').onclick = () => {
+    studentHalf = (studentHalf === 'left') ? 'right' : 'left';
+    updateHalfLabel();
+    lctx.clearRect(0, 0, W, H);
+    history.length = 0;
+    pushHistory();
+    redraw();
   };
 
   document.getElementById('mirrorBtn').onclick = (e) => {
