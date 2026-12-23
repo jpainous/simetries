@@ -142,7 +142,7 @@
           🔄 Canvia la meitat
           <span class="half-name" id="halfLabel">Dreta</span>
         </button>
-        <div class="hint">Per defecte es pinta la meitat <strong>dreta</strong>. Si la teva làmima té el model a la dreta, canvia-ho aquí.</div>
+        <div class="hint" id="halfHint">Pintant la meitat <strong>dreta</strong>. Prem el botó per canviar a l'altra meitat.</div>
       </div>
 
       <div class="group">
@@ -233,6 +233,7 @@
   const totalEl = document.getElementById('total');
   const resultEl = document.getElementById('result');
   const halfLabelEl = document.getElementById('halfLabel');
+  const halfHintEl = document.getElementById('halfHint');
 
   totalEl.textContent = URLS.length;
 
@@ -330,7 +331,7 @@
 
       studentHalf = 'right';
       detectStudentHalf();
-      updateHalfLabel();
+      updateHalfUI();
 
       redraw();
       pushHistory();
@@ -432,9 +433,14 @@
     }
   }
 
-  function updateHalfLabel(){
+  function updateHalfUI(){
     if (halfLabelEl){
       halfLabelEl.textContent = (studentHalf === 'left') ? 'Esquerra' : 'Dreta';
+    }
+    if (halfHintEl){
+      const nom = (studentHalf === 'left') ? 'esquerra' : 'dreta';
+      const altre = (studentHalf === 'left') ? 'dreta' : 'esquerra';
+      halfHintEl.innerHTML = `Pintant la meitat <strong>${nom}</strong>. Prem el botó per canviar a la meitat <strong>${altre}</strong>.`;
     }
   }
 
@@ -444,7 +450,6 @@
   }
 
   // *** REFLEXIÓ EXACTA respecte de l'eix x = mid ***
-  // (abans feia x ± mid, que és una TRANSLACIÓ, no una reflexió)
   function reflectX(x){
     return 2 * mid - x;
   }
@@ -470,7 +475,11 @@
     };
 
     drawOne(a.x, a.y, b.x, b.y);
-    if (mirror) drawOne(reflectX(a.x), a.y, reflectX(b.x), b.y);
+    if (mirror){
+      // Només dibuixem el reflex si estem a la meitat de l'alumne
+      // (a l'altra meitat ja no hi som perquè onDown ho bloqueja).
+      drawOne(reflectX(a.x), a.y, reflectX(b.x), b.y);
+    }
   }
 
   function floodRegion(px, py, mode){
@@ -629,7 +638,8 @@
     }
   }
 
-  // ---------- COMPROVACIÓ amb tolerància a vores ----------
+  // ---------- COMPROVACIÓ ----------
+  // Radi de tolerància escalat segons la mida de la imatge
   function checkSymmetry(){
     if (!img.complete || !img.naturalWidth){
       resultEl.className = 'result bad';
@@ -637,10 +647,12 @@
       return;
     }
     try{
-      const sw = Math.min(W, 400);
+      const sw = Math.min(W, 500);
       const sh = Math.round(H * (sw / W));
       const m = Math.floor(sw / 2);
-      const scale = sw / W;
+      // Radi de tolerància proporcional a la mida de la imatge
+      // (a 400-500 px d'amplada, radi 3-4 px cobreix els fils blancs del bucket)
+      const rad = Math.max(2, Math.round(sw / 140));
 
       const baseC = document.createElement('canvas');
       baseC.width = sw; baseC.height = sh;
@@ -654,31 +666,29 @@
       lx.drawImage(layer, 0, 0, sw, sh);
       const lay = lx.getImageData(0, 0, sw, sh).data;
 
-      // Classifiquem el model a la meitat reflectida (la que cal copiar)
-      // i el que ha pintat l'alumne.
-      // Primer: mapes de "pintat" amb tolerància de veïnatge (radi 2 px)
-      function isPaintAt(data, x, y){
+      function clsAt(data, x, y){
         if (x < 0 || y < 0 || x >= sw || y >= sh) return null;
         const i = (y * sw + x) * 4;
         return classifyPixel(data[i], data[i+1], data[i+2], data[i+3]);
       }
-      function isPaintNeighbor(data, x, y, rad){
-        // Retorna la categoria dominant en un entorn (rad px)
-        let best = null, bestCount = 0;
+      function paintAt(data, x, y, radius){
         const counts = {'Blau':0, 'Vermell':0, 'Verd':0};
-        for (let dy = -rad; dy <= rad; dy++){
-          for (let dx = -rad; dx <= rad; dx++){
-            const c = isPaintAt(data, x+dx, y+dy);
-            if (c === 'Blau' || c === 'Vermell' || c === 'Verd') counts[c]++;
+        let total = 0;
+        for (let dy = -radius; dy <= radius; dy++){
+          for (let dx = -radius; dx <= radius; dx++){
+            const c = clsAt(data, x+dx, y+dy);
+            if (c === 'Blau' || c === 'Vermell' || c === 'Verd'){
+              counts[c]++; total++;
+            }
           }
         }
+        if (total === 0) return null;
+        let best = null, bestCount = 0;
         for (const k in counts){
           if (counts[k] > bestCount){ bestCount = counts[k]; best = k; }
         }
-        return bestCount > 0 ? best : null;
+        return best;
       }
-
-      const RAD = 2; // radi de tolerància (a escala 400px)
 
       let modelPaintPixels = 0;
       let studentPaintOnModel = 0;
@@ -693,13 +703,14 @@
           const isStudent = (studentHalf === 'left') ? (x < m) : (x >= m);
           if (!isStudent) continue;
 
+          // Píxel reflectit a la meitat del model
           const rx = (studentHalf === 'left') ? (x + m) : (x - m);
           if (rx < 0 || rx >= sw) continue;
 
-          const mCls = isPaintNeighbor(base, rx, y, RAD);
+          const mCls = paintAt(base, rx, y, rad);
           const modelIsPaint = (mCls === 'Blau' || mCls === 'Vermell' || mCls === 'Verd');
 
-          const sCls = isPaintNeighbor(lay, x, y, RAD);
+          const sCls = paintAt(lay, x, y, rad);
           const studentIsPaint = (sCls === 'Blau' || sCls === 'Vermell' || sCls === 'Verd');
 
           if (modelIsPaint){
@@ -720,6 +731,14 @@
       if (modelPaintPixels === 0){
         resultEl.className = 'result mid';
         resultEl.textContent = 'No s\'ha detectat pintura al model. Comprova la imatge.';
+        return;
+      }
+
+      // Si l'alumne no ha pintat res de res
+      let totalStudentPainted = studCounts['Blau'] + studCounts['Vermell'] + studCounts['Verd'];
+      if (totalStudentPainted === 0 && studentPaintOnModel === 0){
+        resultEl.className = 'result mid';
+        resultEl.innerHTML = `<strong>0%</strong> d'encert.<br>Encara no has pintat res. Pinta la meitat de l'alumne per començar.`;
         return;
       }
 
@@ -796,7 +815,7 @@
 
   document.getElementById('swapHalfBtn').onclick = () => {
     studentHalf = (studentHalf === 'left') ? 'right' : 'left';
-    updateHalfLabel();
+    updateHalfUI();
     lctx.clearRect(0, 0, W, H);
     history.length = 0;
     pushHistory();
