@@ -476,8 +476,6 @@
 
     drawOne(a.x, a.y, b.x, b.y);
     if (mirror){
-      // Només dibuixem el reflex si estem a la meitat de l'alumne
-      // (a l'altra meitat ja no hi som perquè onDown ho bloqueja).
       drawOne(reflectX(a.x), a.y, reflectX(b.x), b.y);
     }
   }
@@ -638,8 +636,11 @@
     }
   }
 
-  // ---------- COMPROVACIÓ ----------
-  // Radi de tolerància escalat segons la mida de la imatge
+  // ---------- COMPROVACIÓ per DILATACIÓ DE MAPES ----------
+  // 1) Mapes binaris: pintat/no pintat per al model reflectit i per a l'alumne.
+  // 2) Dilatem el mapa de l'alumne amb un radi (cobreix fils blancs del bucket).
+  // 3) Calculem cobertura = píxels del model coberts per l'alumne dilatat / total model.
+  // 4) Fora = píxels de l'alumne dilatats que no són model.
   function checkSymmetry(){
     if (!img.complete || !img.naturalWidth){
       resultEl.className = 'result bad';
@@ -647,12 +648,11 @@
       return;
     }
     try{
-      const sw = Math.min(W, 500);
+      const sw = Math.min(W, 400);
       const sh = Math.round(H * (sw / W));
       const m = Math.floor(sw / 2);
-      // Radi de tolerància proporcional a la mida de la imatge
-      // (a 400-500 px d'amplada, radi 3-4 px cobreix els fils blancs del bucket)
-      const rad = Math.max(2, Math.round(sw / 140));
+      // Radi de dilatació proporcional a la mida escalada
+      const dilateR = Math.max(2, Math.round(sw / 100)); // ~4 px a 400 px
 
       const baseC = document.createElement('canvas');
       baseC.width = sw; baseC.height = sh;
@@ -666,28 +666,59 @@
       lx.drawImage(layer, 0, 0, sw, sh);
       const lay = lx.getImageData(0, 0, sw, sh).data;
 
-      function clsAt(data, x, y){
-        if (x < 0 || y < 0 || x >= sw || y >= sh) return null;
-        const i = (y * sw + x) * 4;
-        return classifyPixel(data[i], data[i+1], data[i+2], data[i+3]);
-      }
-      function paintAt(data, x, y, radius){
-        const counts = {'Blau':0, 'Vermell':0, 'Verd':0};
-        let total = 0;
-        for (let dy = -radius; dy <= radius; dy++){
-          for (let dx = -radius; dx <= radius; dx++){
-            const c = clsAt(data, x+dx, y+dy);
-            if (c === 'Blau' || c === 'Vermell' || c === 'Verd'){
-              counts[c]++; total++;
-            }
+      // Mapes binaris de categoria (0=res, 1=Blau, 2=Vermell, 3=Verd)
+      const modelMap = new Uint8Array(sw * sh);
+      const studentMap = new Uint8Array(sw * sh);
+      const catToNum = {'Blau':1, 'Vermell':2, 'Verd':3};
+
+      for (let y = 0; y < sh; y++){
+        for (let x = 0; x < sw; x++){
+          const i = (y * sw + x) * 4;
+          // Model reflectit: llegim el píxel reflectit de la meitat del model
+          const rx = (studentHalf === 'left') ? (x + m) : (x - m);
+          if (rx >= 0 && rx < sw){
+            const c = classifyPixel(base[i], base[i+1], base[i+2], base[i+3]); // no, cal base a rx
           }
         }
-        if (total === 0) return null;
-        let best = null, bestCount = 0;
-        for (const k in counts){
-          if (counts[k] > bestCount){ bestCount = counts[k]; best = k; }
+      }
+
+      // Omplim els mapes correctament
+      for (let y = 0; y < sh; y++){
+        for (let x = 0; x < sw; x++){
+          const isStudent = (studentHalf === 'left') ? (x < m) : (x >= m);
+          if (!isStudent) continue;
+
+          const rx = (studentHalf === 'left') ? (x + m) : (x - m);
+          if (rx >= 0 && rx < sw){
+            const bi = (y * sw + rx) * 4;
+            const mc = classifyPixel(base[bi], base[bi+1], base[bi+2], base[bi+3]);
+            if (mc && mc !== 'Fons') modelMap[y * sw + x] = catToNum[mc] || 0;
+          }
+          const li = (y * sw + x) * 4;
+          const sc = classifyPixel(lay[li], lay[li+1], lay[li+2], lay[li+3]);
+          if (sc && sc !== 'Fons') studentMap[y * sw + x] = catToNum[sc] || 0;
         }
-        return best;
+      }
+
+      // Dilatació del mapa de l'alumne: un píxel es considera "cobert" si
+      // en un radi dilateR hi ha algun píxel pintat per l'alumne.
+      // Ho fem amb una passada de distància aproximada (simple: per cada
+      // píxel mirem si hi ha pintat en un quadrat de radi dilateR).
+      function isPainted(map, x, y, r){
+        if (x < 0 || y < 0 || x >= sw || y >= sh) return 0;
+        return map[y * sw + x];
+      }
+      function dilateLookup(map, x, y, r){
+        // Busquem el primer píxel pintat dins del radi
+        for (let dy = -r; dy <= r; dy++){
+          for (let dx = -r; dx <= r; dx++){
+            const xx = x + dx, yy = y + dy;
+            if (xx < 0 || yy < 0 || xx >= sw || yy >= sh) continue;
+            const v = map[yy * sw + xx];
+            if (v) return v;
+          }
+        }
+        return 0;
       }
 
       let modelPaintPixels = 0;
@@ -697,33 +728,29 @@
 
       const modelCounts = {'Blau':0, 'Vermell':0, 'Verd':0};
       const studCounts  = {'Blau':0, 'Vermell':0, 'Verd':0};
+      const numToCat = {1:'Blau', 2:'Vermell', 3:'Verd'};
 
       for (let y = 0; y < sh; y++){
         for (let x = 0; x < sw; x++){
           const isStudent = (studentHalf === 'left') ? (x < m) : (x >= m);
           if (!isStudent) continue;
 
-          // Píxel reflectit a la meitat del model
-          const rx = (studentHalf === 'left') ? (x + m) : (x - m);
-          if (rx < 0 || rx >= sw) continue;
+          const mV = modelMap[y * sw + x];
+          const sDirectV = studentMap[y * sw + x];
+          const sDilatedV = sDirectV || dilateLookup(studentMap, x, y, dilateR);
 
-          const mCls = paintAt(base, rx, y, rad);
-          const modelIsPaint = (mCls === 'Blau' || mCls === 'Vermell' || mCls === 'Verd');
-
-          const sCls = paintAt(lay, x, y, rad);
-          const studentIsPaint = (sCls === 'Blau' || sCls === 'Vermell' || sCls === 'Verd');
-
-          if (modelIsPaint){
+          if (mV){
             modelPaintPixels++;
-            modelCounts[mCls]++;
-            if (studentIsPaint){
+            modelCounts[numToCat[mV]]++;
+            if (sDilatedV){
               studentPaintOnModel++;
               colorTotal++;
-              studCounts[sCls]++;
-              if (mCls === sCls) colorOk++;
+              studCounts[numToCat[sDirectV || sDilatedV]]++;
+              // El color es valida amb el píxel més proper de l'alumne
+              if ((sDirectV || sDilatedV) === mV) colorOk++;
             }
           } else {
-            if (studentIsPaint) studentPaintOutside++;
+            if (sDirectV) studentPaintOutside++;
           }
         }
       }
@@ -734,9 +761,8 @@
         return;
       }
 
-      // Si l'alumne no ha pintat res de res
-      let totalStudentPainted = studCounts['Blau'] + studCounts['Vermell'] + studCounts['Verd'];
-      if (totalStudentPainted === 0 && studentPaintOnModel === 0){
+      const totalStudentPainted = studCounts['Blau'] + studCounts['Vermell'] + studCounts['Verd'];
+      if (totalStudentPainted === 0){
         resultEl.className = 'result mid';
         resultEl.innerHTML = `<strong>0%</strong> d'encert.<br>Encara no has pintat res. Pinta la meitat de l'alumne per començar.`;
         return;
