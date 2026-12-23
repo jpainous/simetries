@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Simetries — pintar el mirall</title>
+<style>
+  :root{
+    --bg:#f4f6fb; --card:#ffffff; --ink:#1f2937; --muted:#6b7280;
+    --accent:#2563eb; --accent2:#16a34a; --line:#e5e7eb;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    background:var(--bg); color:var(--ink); padding:16px;
+  }
+  h1{font-size:1.25rem; margin:0 0 4px}
+  .sub{color:var(--muted); font-size:.9rem; margin-bottom:14px}
+  .wrap{max-width:1100px; margin:0 auto}
+  .layout{display:grid; grid-template-columns:1fr 260px; gap:16px}
+  @media (max-width:820px){ .layout{grid-template-columns:1fr} }
+
+  .stage{
+    background:var(--card); border:1px solid var(--line); border-radius:14px;
+    padding:12px; box-shadow:0 2px 10px rgba(0,0,0,.04);
+  }
+  .canvas-holder{
+    position:relative; width:100%; display:flex; justify-content:center;
+    background:#fff; border-radius:10px; overflow:hidden;
+    border:1px solid var(--line);
+  }
+  canvas{display:block; max-width:100%; height:auto; touch-action:none; cursor:crosshair;}
+
+  .toolbar{
+    background:var(--card); border:1px solid var(--line); border-radius:14px;
+    padding:14px; box-shadow:0 2px 10px rgba(0,0,0,.04);
+    display:flex; flex-direction:column; gap:12px;
+  }
+  .group{display:flex; flex-wrap:wrap; gap:8px; align-items:center}
+  .group label{font-size:.8rem; color:var(--muted); width:100%; margin-bottom:-4px}
+  button{
+    font:inherit; font-size:.85rem; padding:8px 12px; border-radius:9px;
+    border:1px solid var(--line); background:#fff; color:var(--ink);
+    cursor:pointer; transition:.15s;
+  }
+  button:hover{background:#f3f4f6}
+  button.primary{background:var(--accent); color:#fff; border-color:var(--accent)}
+  button.primary:hover{filter:brightness(1.05)}
+  button.ok{background:var(--accent2); color:#fff; border-color:var(--accent2)}
+  button.active{background:var(--accent); color:#fff; border-color:var(--accent)}
+  input[type=range]{width:100%}
+  .swatch{
+    width:34px; height:34px; border-radius:8px; border:2px solid var(--line);
+    cursor:pointer; padding:0; position:relative;
+  }
+  .swatch.active{outline:3px solid var(--accent); outline-offset:1px}
+  .swatch span{position:absolute; inset:0; border-radius:6px}
+
+  .nav{display:flex; gap:8px; align-items:center; justify-content:space-between}
+  .nav .counter{font-size:.85rem; color:var(--muted)}
+  .result{
+    font-size:.9rem; padding:10px 12px; border-radius:10px;
+    background:#f8fafc; border:1px dashed var(--line);
+  }
+  .result.good{background:#ecfdf5; border-color:#86efac}
+  .result.mid{background:#fffbeb; border-color:#fcd34d}
+  .result.bad{background:#fef2f2; border-color:#fca5a5}
+  .hint{font-size:.78rem; color:var(--muted); line-height:1.35}
+  .legend{display:flex; gap:10px; font-size:.75rem; color:var(--muted)}
+  .dot{width:10px; height:10px; border-radius:50%; display:inline-block; margin-right:4px}
+  .spinner{
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    background:#fff; color:var(--muted); font-size:.9rem;
+  }
+  .badge{font-size:.72rem; background:#eef2ff; color:#3730a3; padding:2px 8px; border-radius:999px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🪞 Simetries — pintar la meitat del mirall</h1>
+  <div class="sub">La part acolorida és el model. Pinta l'altra meitat <strong>reflectida respecte de la línia horària del mig</strong>.</div>
+
+  <div class="layout">
+    <div class="stage">
+      <div class="nav" style="margin-bottom:10px">
+        <button id="prev">← Anterior</button>
+        <span class="counter"><span id="idx">1</span> / <span id="total">10</span></span>
+        <button id="next">Següent →</button>
+      </div>
+      <div class="canvas-holder" id="holder">
+        <canvas id="cv"></canvas>
+        <div class="spinner" id="spin">Carregant imatge…</div>
+      </div>
+      <div class="legend" style="margin-top:10px">
+        <span><i class="dot" style="background:#f59e0b"></i>Zona acolorida (model)</span>
+        <span><i class="dot" style="background:#e5e7eb"></i>Zona per pintar</span>
+        <span><i class="dot" style="background:#2563eb"></i>Traç del pinzell</span>
+      </div>
+    </div>
+
+    <aside class="toolbar">
+      <div class="group">
+        <label>Eines</label>
+        <button id="brushBtn" class="tool active">🖌️ Pinzell</button>
+        <button id="eraserBtn" class="tool">🧽 Goma</button>
+        <button id="pickBtn" class="tool">💧 Mostra color</button>
+      </div>
+
+      <div class="group">
+        <label>Gruix del traç: <span id="sizeVal">14</span> px</label>
+        <input type="range" id="size" min="4" max="60" value="14">
+      </div>
+
+      <div class="group">
+        <label>Colors ràpids</label>
+        <button class="swatch active" data-color="#2563eb" style="background:#2563eb"></button>
+        <button class="swatch" data-color="#ef4444" style="background:#ef4444"></button>
+        <button class="swatch" data-color="#f59e0b" style="background:#f59e0b"></button>
+        <button class="swatch" data-color="#10b981" style="background:#10b981"></button>
+        <button class="swatch" data-color="#8b5cf6" style="background:#8b5cf6"></button>
+        <button class="swatch" data-color="#111827" style="background:#111827"></button>
+      </div>
+
+      <div class="group">
+        <label>Accions</label>
+        <button id="undoBtn">↶ Desfer</button>
+        <button id="clearBtn">🗑️ Esborrar tot</button>
+      </div>
+
+      <div class="group">
+        <label>Mode mirall (opcional)</label>
+        <button id="mirrorBtn">🔁 Mirall: OFF</button>
+        <div class="hint">Si l'actives, el que pintes a la meitat de l'alumne es reflecteix automàticament a l'altra meitat (útil per practicar).</div>
+      </div>
+
+      <div class="group">
+        <label>Comprovació</label>
+        <button id="checkBtn" class="ok">✓ Comprova la simetria</button>
+        <div class="result" id="result">Encara no has comprovat res.</div>
+      </div>
+
+      <div class="group">
+        <label>Desar</label>
+        <button id="saveBtn" class="primary">💾 Descarregar PNG</button>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+(() => {
+  const URLS = Array.from({length:10}, (_,i) => `https://jpainous.github.io/simetries/simetries1_${i}.png`);
+
+  const cv = document.getElementById('cv');
+  const ctx = cv.getContext('2d');
+  const holder = document.getElementById('holder');
+  const spin = document.getElementById('spin');
+  const idxEl = document.getElementById('idx');
+  const totalEl = document.getElementById('total');
+  const resultEl = document.getElementById('result');
+
+  totalEl.textContent = URLS.length;
+
+  let img = new Image();
+  let current = 0;
+  let W = 0, H = 0, half = 0;
+
+  // Capa de dibuix de l'alumne (per separat, per poder comprovar i desfer)
+  const layer = document.createElement('canvas');
+  const lctx = layer.getContext('2d');
+
+  // Estat d'eines
+  let tool = 'brush';       // brush | eraser | picker
+  let color = '#2563eb';
+  let size = 14;
+  let mirror = false;
+  let drawing = false;
+  let last = null;
+  const history = [];
+
+  // ---------- Càrrega ----------
+  function loadImage(i){
+    current = i;
+    idxEl.textContent = i + 1;
+    spin.style.display = 'flex';
+    spin.textContent = 'Carregant imatge…';
+    history.length = 0;
+    resultEl.className = 'result';
+    resultEl.textContent = 'Encara no has comprovat res.';
+
+    img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      W = img.naturalWidth;
+      H = img.naturalHeight;
+      // Si l'amplada és excessiva, limitem per rendiment
+      const maxW = 1400;
+      if (W > maxW){
+        const s = maxW / W;
+        W = Math.round(W * s); H = Math.round(H * s);
+      }
+      half = Math.floor(H / 2);
+
+      cv.width = W; cv.height = H;
+      layer.width = W; layer.height = H;
+      lctx.clearRect(0, 0, W, H);
+
+      spin.style.display = 'none';
+      redraw();
+      // Netegem la zona de l'alumne? No: es pinta sobre la imatge.
+      // Guardem estat inicial per si de cas.
+      pushHistory();
+    };
+    img.onerror = () => {
+      spin.textContent = 'No s\'ha pogut carregar la imatge. Comprova la URL o la connexió.';
+    };
+    img.src = URLS[i];
+  }
+
+  // ---------- Dibuix ----------
+  function redraw(){
+    ctx.clearRect(0, 0, W, H);
+    // Imatge original
+    if (img.complete && img.naturalWidth) ctx.drawImage(img, 0, 0, W, H);
+    // Capa de l'alumne
+    ctx.drawImage(layer, 0, 0);
+
+    // Línia horitzontal del mig (marcada suaument)
+    ctx.save();
+    ctx.strokeStyle = 'rgba(37,99,235,.55)';
+    ctx.lineWidth = Math.max(1, W/700);
+    ctx.setLineDash([W/60, W/90]);
+    ctx.beginPath();
+    ctx.moveTo(0, half);
+    ctx.lineTo(W, half);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function pushHistory(){
+    try{
+      history.push(layer.toDataURL('image/png'));
+      if (history.length > 25) history.shift();
+    }catch(e){ /* cross-origin */ }
+  }
+
+  function restore(dataUrl){
+    const im = new Image();
+    im.onload = () => {
+      lctx.clearRect(0, 0, W, H);
+      lctx.drawImage(im, 0, 0, W, H);
+      redraw();
+    };
+    im.src = dataUrl;
+  }
+
+  // ---------- Coordenades ----------
+  function pos(e){
+    const r = cv.getBoundingClientRect();
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    const x = (clientX - r.left) * (cv.width / r.width);
+    const y = (clientY - r.top) * (cv.height / r.height);
+    return {x, y};
+  }
+
+  // Determina si el punt cau a la meitat de l'alumne.
+  // Heurística: la meitat "model" és la que té més píxels no blancs.
+  // Ho calculem un cop per imatge.
+  let studentHalf = 'bottom'; // 'top' o 'bottom'
+  function detectStudentHalf(){
+    try{
+      const tmp = document.createElement('canvas');
+      const tw = Math.min(W, 300), th = Math.round(H * (tw / W));
+      tmp.width = tw; tmp.height = th;
+      const tctx = tmp.getContext('2d');
+      tctx.drawImage(img, 0, 0, tw, th);
+      const data = tctx.getImageData(0, 0, tw, th).data;
+      let topInk = 0, botInk = 0;
+      const mid = Math.floor(th / 2);
+      for (let y = 0; y < th; y++){
+        for (let x = 0; x < tw; x++){
+          const i = (y * tw + x) * 4;
+          const r = data[i], g = data[i+1], b = data[i+2], a = data[i+3];
+          if (a < 10) continue;
+          const isInk = (r < 245 || g < 245 || b < 245);
+          if (!isInk) continue;
+          if (y < mid) topInk++; else botInk++;
+        }
+      }
+      // La meitat amb MENYS tinta és la de l'alumne
+      studentHalf = (topInk < botInk) ? 'top' : 'bottom';
+    }catch(e){
+      // Si és cross-origin sense CORS, no podem llegir píxels: assumim bottom
+      studentHalf = 'bottom';
+    }
+  }
+
+  function inStudentHalf(y){
+    if (studentHalf === 'top') return y < half;
+    return y >= half;
+  }
+
+  function reflectY(y){
+    return (studentHalf === 'top') ? (y + half) : (y - half);
+  }
+
+  // ---------- Pintar ----------
+  function strokeSegment(a, b){
+    const drawOne = (ax, ay, bx, by) => {
+      lctx.save();
+      lctx.lineCap = 'round';
+      lctx.lineJoin = 'round';
+      lctx.lineWidth = size;
+      if (tool === 'eraser'){
+        lctx.globalCompositeOperation = 'destination-out';
+        lctx.strokeStyle = 'rgba(0,0,0,1)';
+      }else{
+        lctx.globalCompositeOperation = 'source-over';
+        lctx.strokeStyle = color;
+      }
+      lctx.beginPath();
+      lctx.moveTo(ax, ay);
+      lctx.lineTo(bx, by);
+      lctx.stroke();
+      lctx.restore();
+    };
+
+    drawOne(a.x, a.y, b.x, b.y);
+
+    if (mirror){
+      // Reflex vertical respecte de la línia del mig
+      drawOne(a.x, reflectY(a.y), b.x, reflectY(b.y));
+    }
+  }
+
+  function onDown(e){
+    e.preventDefault();
+    const p = pos(e);
+
+    if (tool === 'picker'){
+      pickColorAt(p.x, p.y);
+      return;
+    }
+
+    // Només permet pintar a la meitat de l'alumne
+    if (!inStudentHalf(p.y)){
+      // Si està al mirall desactivat, ignorem. Si mirror ON, també ignorem
+      // perquè el reflex es fa sol.
+      return;
+    }
+
+    drawing = true;
+    last = p;
+    strokeSegment(p, p);
+    redraw();
+  }
+
+  function onMove(e){
+    if (!drawing) return;
+    e.preventDefault();
+    const p = pos(e);
+    if (!inStudentHalf(p.y)) {
+      // Si surt de la zona, aturem el segment per no pintar fora
+      last = null;
+      return;
+    }
+    if (last) strokeSegment(last, p);
+    else strokeSegment(p, p);
+    last = p;
+    redraw();
+  }
+
+  function onUp(){
+    if (!drawing) return;
+    drawing = false;
+    last = null;
+    pushHistory();
+  }
+
+  function pickColorAt(x, y){
+    try{
+      const sx = Math.round(x * img.naturalWidth / W);
+      const sy = Math.round(y * img.naturalHeight / H);
+      const tmp = document.createElement('canvas');
+      tmp.width = 1; tmp.height = 1;
+      const tctx = tmp.getContext('2d');
+      tctx.drawImage(img, sx, sy, 1, 1, 0, 0, 1, 1);
+      const d = tctx.getImageData(0, 0, 1, 1).data;
+      if (d[3] < 10) return; // transparent
+      const hex = '#' + [d[0], d[1], d[2]].map(v => v.toString(16).padStart(2,'0')).join('');
+      color = hex;
+      tool = 'brush';
+      updateToolUI();
+    }catch(e){
+      alert('No es pot llegir el color (CORS). Prova de pintar amb la paleta.');
+    }
+  }
+
+  // ---------- Comprovació ----------
+  function checkSymmetry(){
+    if (!img.complete || !img.naturalWidth){
+      resultEl.className = 'result bad';
+      resultEl.textContent = 'La imatge encara no ha carregat.';
+      return;
+    }
+    try{
+      // Escalem a una mida manejable per comparar
+      const sw = Math.min(W, 400);
+      const sh = Math.round(H * (sw / W));
+      const mid = Math.floor(sh / 2);
+
+      const baseC = document.createElement('canvas');
+      baseC.width = sw; baseC.height = sh;
+      const bctx = baseC.getContext('2d');
+      bctx.drawImage(img, 0, 0, sw, sh);
+      const base = bctx.getImageData(0, 0, sw, sh).data;
+
+      const layC = document.createElement('canvas');
+      layC.width = sw; layC.height = sh;
+      const lx = layC.getContext('2d');
+      lx.drawImage(layer, 0, 0, sw, sh);
+      const lay = lx.getImageData(0, 0, sw, sh).data;
+
+      // Construïm la imatge "esperada" a la meitat de l'alumne:
+      // reflex de la meitat model respecte de la línia del mig.
+      let total = 0, ok = 0, painted = 0;
+      const thresh = 60; // tolerància per canal
+
+      for (let y = 0; y < sh; y++){
+        for (let x = 0; x < sw; x++){
+          // Només mirem la meitat de l'alumne
+          const isStudent = (studentHalf === 'top') ? (y < mid) : (y >= mid);
+          if (!isStudent) continue;
+
+          // Punt reflectit a la meitat model
+          const ry = (studentHalf === 'top') ? (y + mid) : (y - mid);
+          if (ry < 0 || ry >= sh) continue;
+
+          const bi = (ry * sw + x) * 4;
+          const br = base[bi], bg = base[bi+1], bb = base[bi+2], ba = base[bi+3];
+
+          // Considerem "tinta" del model els píxels no blancs i opacs
+          const modelIsInk = ba > 20 && (br < 245 || bg < 245 || bb < 245);
+
+          const li = (y * sw + x) * 4;
+          const lr = lay[li], lg = lay[li+1], lb = lay[li+2], la = lay[li+3];
+          const studentPainted = la > 20;
+
+          if (modelIsInk){
+            total++;
+            if (studentPainted){
+              const dr = Math.abs(lr - br), dg = Math.abs(lg - bg), db = Math.abs(lb - bb);
+              if (dr <= thresh && dg <= thresh && db <= thresh) ok++;
+            }
+          } else {
+            // Zona blanca: si l'alumne ha pintat molt, penalitzem
+            if (studentPainted && la > 80) painted++;
+          }
+        }
+      }
+
+      if (total === 0){
+        resultEl.className = 'result mid';
+        resultEl.textContent = 'No s\'ha detectat zona de color al model. Comprova la imatge.';
+        return;
+      }
+
+      // Penalització per pintar fora de lloc
+      const penalty = Math.min(0.5, painted / total);
+      const score = Math.max(0, Math.round((ok / total) * (1 - penalty) * 100));
+
+      let cls = 'bad', msg = '';
+      if (score >= 85){ cls = 'good'; msg = '🎉 Molt bé! Simetria gairebé perfecta.'; }
+      else if (score >= 60){ cls = 'mid'; msg = '👍 Bon treball, però encara es pot ajustar.'; }
+      else { cls = 'bad'; msg = '🔁 Revisa la simetria: recorda que és un mirall respecte de la línia del mig.'; }
+
+      resultEl.className = 'result ' + cls;
+      resultEl.innerHTML = `<strong>${score}%</strong> d'encert.<br>${msg}`;
+    }catch(e){
+      resultEl.className = 'result mid';
+      resultEl.textContent = 'No s\'ha pogut comprovar (CORS). Si publiques les imatges al mateix domini que l\'HTML, funcionarà.';
+    }
+  }
+
+  // ---------- UI ----------
+  function updateToolUI(){
+    document.getElementById('brushBtn').classList.toggle('active', tool === 'brush');
+    document.getElementById('eraserBtn').classList.toggle('active', tool === 'eraser');
+    document.getElementById('pickBtn').classList.toggle('active', tool === 'picker');
+    document.querySelectorAll('.swatch').forEach(s => s.classList.toggle('active', s.dataset.color === color));
+  }
+
+  document.getElementById('brushBtn').onclick = () => { tool = 'brush'; updateToolUI(); };
+  document.getElementById('eraserBtn').onclick = () => { tool = 'eraser'; updateToolUI(); };
+  document.getElementById('pickBtn').onclick = () => { tool = 'picker'; updateToolUI(); };
+
+  document.getElementById('size').oninput = (e) => {
+    size = +e.target.value;
+    document.getElementById('sizeVal').textContent = size;
+  };
+
+  document.querySelectorAll('.swatch').forEach(sw => {
+    sw.onclick = () => { color = sw.dataset.color; tool = 'brush'; updateToolUI(); };
+  });
+
+  document.getElementById('undoBtn').onclick = () => {
+    if (history.length > 1){
+      history.pop();
+      restore(history[history.length - 1]);
+    } else {
+      lctx.clearRect(0, 0, W, H);
+      redraw();
+    }
+  };
+
+  document.getElementById('clearBtn').onclick = () => {
+    lctx.clearRect(0, 0, W, H);
+    redraw();
+    pushHistory();
+  };
+
+  document.getElementById('mirrorBtn').onclick = (e) => {
+    mirror = !mirror;
+    e.target.textContent = '🔁 Mirall: ' + (mirror ? 'ON' : 'OFF');
+    e.target.classList.toggle('active', mirror);
+  };
+
+  document.getElementById('checkBtn').onclick = checkSymmetry;
+
+  document.getElementById('saveBtn').onclick = () => {
+    const out = document.createElement('canvas');
+    out.width = W; out.height = H;
+    const octx = out.getContext('2d');
+    octx.drawImage(img, 0, 0, W, H);
+    octx.drawImage(layer, 0, 0);
+    const a = document.createElement('a');
+    a.download = `simetria_${current + 1}.png`;
+    a.href = out.toDataURL('image/png');
+    a.click();
+  };
+
+  document.getElementById('prev').onclick = () => {
+    loadImage((current - 1 + URLS.length) % URLS.length);
+  };
+  document.getElementById('next').onclick = () => {
+    loadImage((current + 1) % URLS.length);
+  };
+
+  // Esdeveniments de dibuix
+  cv.addEventListener('mousedown', onDown);
+  cv.addEventListener('mousemove', onMove);
+  window.addEventListener('mouseup', onUp);
+  cv.addEventListener('touchstart', onDown, {passive:false});
+  cv.addEventListener('touchmove', onMove, {passive:false});
+  window.addEventListener('touchend', onUp);
+
+  // Detecció de meitat al carregar
+  const origOnload = null;
+
+  // En acabar de carregar cada imatge, detectem la meitat de l'alumne
+  const _load = loadImage;
+  loadImage = function(i){
+    _load(i);
+    const iv = setInterval(() => {
+      if (img.complete && img.naturalWidth){
+        clearInterval(iv);
+        detectStudentHalf();
+      }
+    }, 100);
+  };
+
+  // Inici
+  loadImage(0);
+})();
+</script>
+</body>
+</html>
