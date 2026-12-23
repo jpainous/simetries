@@ -142,7 +142,7 @@
           🔄 Canvia la meitat
           <span class="half-name" id="halfLabel">Dreta</span>
         </button>
-        <div class="hint">Per defecte es pinta la meitat <strong>dreta</strong>. Si la teva làmima té el model a l'esquerra, canvia-ho aquí.</div>
+        <div class="hint">Per defecte es pinta la meitat <strong>dreta</strong>. Si la teva làmima té el model a la dreta, canvia-ho aquí.</div>
       </div>
 
       <div class="group">
@@ -191,12 +191,9 @@
 
       <div class="group">
         <label>Colors ràpids</label>
-        <button class="swatch active" data-color="#2563eb" style="background:#2563eb"></button>
-        <button class="swatch" data-color="#ef4444" style="background:#ef4444"></button>
-        <button class="swatch" data-color="#f59e0b" style="background:#f59e0b"></button>
-        <button class="swatch" data-color="#10b981" style="background:#10b981"></button>
-        <button class="swatch" data-color="#8b5cf6" style="background:#8b5cf6"></button>
-        <button class="swatch" data-color="#111827" style="background:#111827"></button>
+        <button class="swatch active" data-color="#0000FF" style="background:#0000FF"></button>
+        <button class="swatch" data-color="#FF0000" style="background:#FF0000"></button>
+        <button class="swatch" data-color="#00CC00" style="background:#00CC00"></button>
       </div>
 
       <div class="group">
@@ -246,7 +243,7 @@
   const lctx = layer.getContext('2d', {willReadFrequently:true});
 
   let tool = 'brush';
-  let color = '#2563eb';
+  let color = '#0000FF';
   let size = 14;
   let tol = 28;
   let mirror = false;
@@ -254,8 +251,18 @@
   let last = null;
   const history = [];
 
-  // ---------- Utilitats de color ----------
-  // RGB (0-255) -> HSL (h en graus 0-360, s i l en 0..1)
+  // ---------- Classificació de colors de referència ----------
+  // Colors de referència (tal com indica l'usuari):
+  //   Blau:   #0000FF
+  //   Vermell:#FF0000
+  //   Verd:   #00CC00
+  const REFS = [
+    {name:'Blau',    r:0,   g:0,   b:255},
+    {name:'Vermell', r:255, g:0,   b:0},
+    {name:'Verd',    r:0,   g:204, b:0}
+  ];
+
+  // Converteix RGB a HSL (h en graus)
   function rgbToHsl(r, g, b){
     r /= 255; g /= 255; b /= 255;
     const max = Math.max(r,g,b), min = Math.min(r,g,b);
@@ -273,25 +280,37 @@
     return {h, s, l};
   }
 
-  // Diferència de to (angle més curt, 0..180)
-  function hueDiff(a, b){
-    let d = Math.abs(a - b) % 360;
-    return d > 180 ? 360 - d : d;
-  }
+  // Classifica un píxel RGB en {Blau|Vermell|Verd|Fons|null}.
+  // Retorna:
+  //   'Blau' | 'Vermell' | 'Verd'  si és un color de pintura
+  //   'Fons'                       si és crema/groc clar del fons
+  //   null                         si és línia negra/gris/blanc/transparent
+  function classifyPixel(r, g, b, a){
+    if (a < 20) return null;
+    const hsl = rgbToHsl(r, g, b);
+    // Llindar de saturació: prou color per ser pintura o fons groc
+    const max = Math.max(r,g,b), min = Math.min(r,g,b);
+    const sat = max - min;
 
-  // Dues HSL són de la mateixa tonalitat?
-  // - si totes dues són poc saturades (grisos), mirem lluminositat
-  // - si tenen color, mirem que el to difereixi poc i que totes dues tinguin
-  //   una saturació mínima
-  function sameFamily(hslA, hslB, tolHue = 45){
-    const aGrey = hslA.s < 0.15;
-    const bGrey = hslB.s < 0.15;
-    if (aGrey && bGrey){
-      return Math.abs(hslA.l - hslB.l) < 0.35;
+    // Fons crema/groc: to entre 35 i 85, lluminositat alta (>0.55), saturació moderada
+    // (el fons de les làmines és crema ~#f0eeb0)
+    if (hsl.h >= 35 && hsl.h <= 85 && hsl.l > 0.55 && sat > 20 && sat < 160){
+      return 'Fons';
     }
-    if (aGrey !== bGrey) return false;
-    const dh = hueDiff(hslA.h, hslB.h);
-    return dh <= tolHue;
+    // Grisos/línies/blancs: no són pintura
+    if (sat < 50) return null;
+
+    // Triem el color de referència amb el to més proper
+    const refHues = [240, 0, 120]; // Blau, Vermell, Verd
+    let best = 0, bestDiff = 999;
+    for (let i = 0; i < refHues.length; i++){
+      let d = Math.abs(hsl.h - refHues[i]) % 360;
+      if (d > 180) d = 360 - d;
+      if (d < bestDiff){ bestDiff = d; best = i; }
+    }
+    // Si el to és massa lluny de qualsevol referència (< 60°), no ho comptem
+    if (bestDiff > 60) return null;
+    return REFS[best].name;
   }
 
   // ---------- Càrrega ----------
@@ -379,9 +398,12 @@
   }
 
   // ---------- Detecció de meitat ----------
+  // Compta píxels de pintura (Blau/Vermell/Verd) a cada meitat.
+  // La meitat amb MÉS pintura "de color fort" = model.
+  // Per defecte 'right'.
   let studentHalf = 'right';
 
-  function dominantHslOfHalf(side){
+  function countPaintInHalf(side){
     const tw = Math.min(W, 240);
     const th = Math.round(H * (tw / W));
     const tmp = document.createElement('canvas');
@@ -392,43 +414,36 @@
     const m = Math.floor(tw / 2);
 
     let count = 0;
-    const buckets = new Map();
+    // Mitjana de lluminositat dels píxels de pintura per desempatar
+    let lumSum = 0;
     for (let y = 0; y < th; y++){
       for (let x = 0; x < tw; x++){
         const isSide = (side === 'left') ? (x < m) : (x >= m);
         if (!isSide) continue;
         const i = (y * tw + x) * 4;
-        const r = data[i], g = data[i+1], b = data[i+2], a = data[i+3];
-        if (a < 10) continue;
-        const mx = Math.max(r,g,b), mn = Math.min(r,g,b);
-        if (mx - mn < 40) continue;
-        count++;
-        const key = (r>>5) + ',' + (g>>5) + ',' + (b>>5);
-        buckets.set(key, (buckets.get(key)||0) + 1);
+        const cls = classifyPixel(data[i], data[i+1], data[i+2], data[i+3]);
+        if (cls && cls !== 'Fons'){
+          count++;
+          const hsl = rgbToHsl(data[i], data[i+1], data[i+2]);
+          lumSum += hsl.l;
+        }
       }
     }
-    if (count === 0) return {h:0, s:0, l:1, count:0};
-    let bestKey = null, bestCount = 0;
-    for (const [k,v] of buckets){
-      if (v > bestCount){ bestCount = v; bestKey = k; }
-    }
-    const [br,bg,bb] = bestKey.split(',').map(n => (+n)*32 + 16);
-    const hsl = rgbToHsl(br,bg,bb);
-    return {...hsl, count};
+    return {count, lum: count > 0 ? lumSum / count : 1};
   }
 
   function detectStudentHalf(){
     try{
-      const L = dominantHslOfHalf('left');
-      const R = dominantHslOfHalf('right');
+      const L = countPaintInHalf('left');
+      const R = countPaintInHalf('right');
       if (L.count === 0 && R.count === 0){ studentHalf = 'right'; return; }
-      if (L.count === 0){ studentHalf = 'left'; return; }
-      if (R.count === 0){ studentHalf = 'right'; return; }
+      if (L.count === 0){ studentHalf = 'left'; return; }   // model a la dreta
+      if (R.count === 0){ studentHalf = 'right'; return; }  // model a l'esquerra
 
-      // El model sol ser més fosc (menys lluminositat) que el que pinta
-      // l'alumne. Si la meitat DRETA és clarament més fosca, el model és
-      // a la dreta i l'alumne a l'esquerra.
-      if (R.l + 0.10 < L.l){
+      // El model sol ser el color més fosc (blau #0000FF, vermell #FF0000).
+      // Si la meitat DRETA és clarament més fosca que l'esquerra, el model
+      // és a la dreta i l'alumne a l'esquerra.
+      if (R.lum + 0.10 < L.lum){
         studentHalf = 'left';
       } else {
         studentHalf = 'right';
@@ -633,10 +648,10 @@
     }
   }
 
-  // ---------- COMPROVACIÓ (per forma + tonalitat) ----------
+  // ---------- COMPROVACIÓ per categoria de color (Blau/Vermell/Verd) ----------
   // 70% forma: píxel a píxel, la zona pintada coincideix amb el reflex del model.
-  // 30% tonalitat: el to mitjà dels píxels pintats coincideix amb el to mitjà
-  //                del model (amb tolerància àmplia, no cal color exacte).
+  // 30% color: cada píxel pintat per l'alumne es classifica (Blau/Vermell/Verd)
+  //            i es compara amb la categoria del píxel reflectit del model.
   function checkSymmetry(){
     if (!img.complete || !img.naturalWidth){
       resultEl.className = 'result bad';
@@ -661,10 +676,11 @@
       const lay = lx.getImageData(0, 0, sw, sh).data;
 
       let shapeTotal = 0, shapeOk = 0;
-      // Acumuladors per al to mitjà (en HSL)
-      // Ho fem amb mitjana vectorial de l'angle de to per evitar el salt 359→0
-      let sumHueX = 0, sumHueY = 0, sumSat = 0, sumLum = 0, nModel = 0;
-      let sumHueX2 = 0, sumHueY2 = 0, sumSat2 = 0, sumLum2 = 0, nStudent = 0;
+      let colorTotal = 0, colorOk = 0;
+
+      // Comptadors de categories per mostrar informació
+      const modelCounts = {'Blau':0, 'Vermell':0, 'Verd':0};
+      const studCounts  = {'Blau':0, 'Vermell':0, 'Verd':0};
 
       for (let y = 0; y < sh; y++){
         for (let x = 0; x < sw; x++){
@@ -675,34 +691,24 @@
           if (rx < 0 || rx >= sw) continue;
 
           const bi = (y * sw + rx) * 4;
-          const br = base[bi], bg = base[bi+1], bb = base[bi+2], ba = base[bi+3];
-          const bmx = Math.max(br,bg,bb), bmn = Math.min(br,bg,bb);
-          const modelIsPaint = ba > 20 && (bmx - bmn > 40);
+          const mCls = classifyPixel(base[bi], base[bi+1], base[bi+2], base[bi+3]);
+          const modelIsPaint = (mCls === 'Blau' || mCls === 'Vermell' || mCls === 'Verd');
 
           const li = (y * sw + x) * 4;
           const lr = lay[li], lg = lay[li+1], lb = lay[li+2], la = lay[li+3];
-          const studentIsPaint = la > 20;
+          // Els píxels de la capa de l'alumne són el que ha pintat
+          const sCls = (la > 20) ? classifyPixel(lr, lg, lb, la) : null;
+          const studentIsPaint = (sCls === 'Blau' || sCls === 'Vermell' || sCls === 'Verd');
 
           shapeTotal++;
           if (modelIsPaint === studentIsPaint) shapeOk++;
 
-          if (modelIsPaint){
-            const hsl = rgbToHsl(br,bg,bb);
-            const rad = hsl.h * Math.PI / 180;
-            sumHueX += Math.cos(rad);
-            sumHueY += Math.sin(rad);
-            sumSat += hsl.s;
-            sumLum += hsl.l;
-            nModel++;
-          }
-          if (studentIsPaint){
-            const hsl = rgbToHsl(lr,lg,lb);
-            const rad = hsl.h * Math.PI / 180;
-            sumHueX2 += Math.cos(rad);
-            sumHueY2 += Math.sin(rad);
-            sumSat2 += hsl.s;
-            sumLum2 += hsl.l;
-            nStudent++;
+          if (modelIsPaint) modelCounts[mCls]++;
+          if (studentIsPaint) studCounts[sCls]++;
+
+          if (modelIsPaint && studentIsPaint){
+            colorTotal++;
+            if (mCls === sCls) colorOk++;
           }
         }
       }
@@ -714,39 +720,17 @@
       }
 
       const shapeScore = shapeOk / shapeTotal; // 0..1
+      const colorScore = colorTotal > 0 ? colorOk / colorTotal : 0;
 
-      // Tonalitat: cal que l'alumne hagi pintat alguna cosa
-      let toneScore = 0;
-      let infoTone = '';
-      if (nModel > 0 && nStudent > 0){
-        const modelHue = (Math.atan2(sumHueY, sumHueX) * 180 / Math.PI + 360) % 360;
-        const studHue  = (Math.atan2(sumHueY2, sumHueX2) * 180 / Math.PI + 360) % 360;
-        const modelSat = sumSat / nModel;
-        const studSat  = sumSat2 / nStudent;
-        const modelLum = sumLum / nModel;
-        const studLum  = sumLum2 / nStudent;
+      const score = Math.round((shapeScore * 0.7 + colorScore * 0.3) * 100);
 
-        const modelHsl = {h: modelHue, s: modelSat, l: modelLum};
-        const studHsl  = {h: studHue,  s: studSat,  l: studLum};
-
-        // Acceptem mateixa família de color amb tolerància de to 45°
-        // (i si tots dos són grisos, comparem lluminositat)
-        const same = sameFamily(modelHsl, studHsl, 45);
-        const dh = hueDiff(modelHue, studHue);
-        // Puntuació de to: 1 si dh <= 20, baixa linealment fins a 0 a 90°
-        const hueScore = Math.max(0, 1 - Math.max(0, dh - 20) / 70);
-        // Si són grisos, mirem lluminositat
-        if (modelSat < 0.15 && studSat < 0.15){
-          const dl = Math.abs(modelLum - studLum);
-          toneScore = Math.max(0, 1 - dl / 0.5);
-        } else {
-          toneScore = same ? Math.max(0.5, hueScore) : hueScore * 0.5;
-        }
-
-        infoTone = `<br><small>To model: ${Math.round(modelHue)}° · To teu: ${Math.round(studHue)}° · diferència ${Math.round(dh)}°</small>`;
-      }
-
-      const score = Math.round((shapeScore * 0.7 + toneScore * 0.3) * 100);
+      // Informació de categories
+      let infoCat = '';
+      const names = ['Blau','Vermell','Verd'];
+      const partsModel = names.filter(n => modelCounts[n] > 0).map(n => `${n}:${modelCounts[n]}`);
+      const partsStud  = names.filter(n => studCounts[n]  > 0).map(n => `${n}:${studCounts[n]}`);
+      infoCat = `<br><small>Model: ${partsModel.join(', ') || '—'} · Teu: ${partsStud.join(', ') || '—'}` +
+                ` · forma ${Math.round(shapeScore*100)}% · color ${Math.round(colorScore*100)}%</small>`;
 
       let cls = 'bad', msg = '';
       if (score >= 85){ cls = 'good'; msg = '🎉 Molt bé! Simetria gairebé perfecta.'; }
@@ -754,7 +738,7 @@
       else { cls = 'bad'; msg = '🔁 Revisa la simetria: recorda que és un mirall respecte de l\'eix VERTICAL del mig.'; }
 
       resultEl.className = 'result ' + cls;
-      resultEl.innerHTML = `<strong>${score}%</strong> d'encert.<br>${msg}${infoTone}`;
+      resultEl.innerHTML = `<strong>${score}%</strong> d'encert.<br>${msg}${infoCat}`;
     }catch(e){
       resultEl.className = 'result mid';
       resultEl.textContent = 'No s\'ha pogut comprovar (CORS). Si publiques les imatges al mateix domini que l\'HTML, funcionarà.';
