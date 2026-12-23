@@ -102,6 +102,41 @@
     font-size:1rem; margin-left:4px; min-width:72px; text-align:center;
   }
   .half-card .hint{color:#92400e}
+
+  /* ---- DESPLEGABLE (ROLLUP) ---- */
+  details.rollup{
+    border:1px solid var(--line);
+    border-radius:10px;
+    background:#fafafa;
+    overflow:hidden;
+  }
+  details.rollup > summary{
+    cursor:pointer;
+    padding:10px 12px;
+    font-size:.85rem;
+    font-weight:600;
+    color:var(--ink);
+    list-style:none;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    user-select:none;
+  }
+  details.rollup > summary::-webkit-details-marker{display:none}
+  details.rollup > summary::after{
+    content:'▸';
+    font-size:.9rem;
+    color:var(--muted);
+    transition:transform .15s;
+  }
+  details.rollup[open] > summary::after{transform:rotate(90deg)}
+  details.rollup[open] > summary{border-bottom:1px solid var(--line)}
+  .rollup-body{
+    padding:12px;
+    display:flex;
+    flex-direction:column;
+    gap:12px;
+  }
 </style>
 </head>
 <body>
@@ -142,19 +177,13 @@
           🔄 Canvia la meitat
           <span class="half-name" id="halfLabel">Dreta</span>
         </button>
-        <div class="hint" id="halfHint">Pintant la meitat <strong>dreta</strong>. Prem el botó per canviar a l'altra meitat.</div>
+        <div class="hint" id="halfHint">Pintant la meitat <strong>dreta</strong>. Prem el botó per canviar a la meitat <strong>esquerra</strong>.</div>
       </div>
 
+      <!-- EINES: només Omple i Goma -->
       <div class="group">
         <label>Eines</label>
-        <button id="brushBtn" class="tool active">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M9.06 11.9l8.07-8.06a2.85 2.85 0 1 1 4.03 4.03l-8.06 8.08"/>
-            <path d="M7.07 14.94c-1.66 0-3 1.35-3 3.02 0 1.33-2.5 1.52-2 2.02 1.08 1.1 2.49 2.02 4 2.02 2.2 0 4-1.8 4-4.04a3.01 3.01 0 0 0-3-3.02z"/>
-          </svg>
-          Pinzell
-        </button>
-        <button id="bucketBtn" class="tool" title="Omple la regió tancada (pot amb gota)">
+        <button id="bucketBtn" class="tool active" title="Omple la regió tancada (pot amb gota)">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M3.5 10.5 L10.5 3.5 L16.5 9.5 L9.5 16.5 Z"/>
             <path d="M16.5 9.5 C18.5 11 20 12.5 20 15 A2.5 2.5 0 0 1 15 15 C15 12.5 16.5 11 16.5 9.5 Z" fill="currentColor" fill-opacity="0.15"/>
@@ -170,57 +199,58 @@
           </svg>
           Goma
         </button>
-        <button id="pickBtn" class="tool">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>
-          </svg>
-          Mostra color
-        </button>
       </div>
 
+      <!-- COLORS -->
       <div class="group">
-        <label>Gruix del traç: <span id="sizeVal">14</span> px</label>
-        <input type="range" id="size" min="4" max="60" value="14">
-      </div>
-
-      <div class="group">
-        <label>Tolerància d'ompliment / goma: <span id="tolVal">28</span></label>
-        <input type="range" id="tol" min="0" max="120" value="28">
-        <div class="hint">Més alt = omple (o esborra) zones amb colors semblants.</div>
-      </div>
-
-      <div class="group">
-        <label>Colors (només els 3 de referència)</label>
+        <label>Colors</label>
         <button class="swatch active" data-color="#0000FF" style="background:#0000FF" title="Blau"></button>
         <button class="swatch" data-color="#FF0000" style="background:#FF0000" title="Vermell"></button>
         <button class="swatch" data-color="#00CC00" style="background:#00CC00" title="Verd"></button>
       </div>
 
+      <!-- ACCIONS -->
       <div class="group">
         <label>Accions</label>
         <button id="undoBtn">↶ Desfer</button>
         <button id="clearBtn">🗑️ Esborrar tot</button>
       </div>
 
-      <div class="group">
-        <label>Mode mirall (opcional)</label>
-        <button id="mirrorBtn">🔁 Mirall: OFF</button>
-        <div class="hint">Quan és ON, el que pintes a la meitat de l'alumne també es dibuixa reflectit a l'altra meitat (pintar amb simetria automàtica).</div>
-      </div>
+      <!-- CONFIGURACIÓ EN ROLLUP -->
+      <details class="rollup">
+        <summary>⚙️ Configuració</summary>
+        <div class="rollup-body">
 
-      <div class="group">
-        <label>Ajust del mirall (desplaçament): <span id="offVal">0</span> px</label>
-        <input type="range" id="mirrorOffset" min="-20" max="20" step="1" value="0">
-        <button id="resetOffBtn" style="width:100%">↺ Reiniciar a 0</button>
-        <div class="hint">Mou el lliscador fins que el reflex caigui exactament sobre la línia magenta. El valor es desa per làmima.</div>
-      </div>
+          <div class="group">
+            <label>Tolerància d'ompliment / goma: <span id="tolVal">28</span></label>
+            <input type="range" id="tol" min="0" max="120" value="28">
+            <div class="hint">Més alt = omple (o esborra) zones amb colors semblants.</div>
+          </div>
 
+          <div class="group">
+            <label>Mode mirall (opcional)</label>
+            <button id="mirrorBtn" style="width:100%">🔁 Mirall: OFF</button>
+            <div class="hint">Quan és ON, el que pintes a la meitat de l'alumne també es dibuixa reflectit a l'altra meitat.</div>
+          </div>
+
+          <div class="group">
+            <label>Ajust del mirall (desplaçament): <span id="offVal">0</span> px</label>
+            <input type="range" id="mirrorOffset" min="-20" max="20" step="1" value="0">
+            <button id="resetOffBtn" style="width:100%">↺ Reiniciar a 0</button>
+            <div class="hint">Mou el lliscador fins que el reflex caigui exactament sobre la línia magenta. El valor es desa per làmima.</div>
+          </div>
+
+        </div>
+      </details>
+
+      <!-- COMPROVACIÓ -->
       <div class="group">
         <label>Comprovació</label>
         <button id="checkBtn" class="ok">✓ Comprova la simetria</button>
         <div class="result" id="result">Encara no has comprovat res.</div>
       </div>
 
+      <!-- DESAR -->
       <div class="group">
         <label>Desar</label>
         <button id="saveBtn" class="primary">💾 Descarregar PNG</button>
@@ -253,12 +283,13 @@
   const layer = document.createElement('canvas');
   const lctx = layer.getContext('2d', {willReadFrequently:true});
 
-  let tool = 'brush';
+  // Només bucket i eraser (el pinzell s'ha tret)
+  let tool = 'bucket';       // 'bucket' | 'eraser'
   let color = '#0000FF';
-  let size = 14;
+  let size = 14;             // (no s'usa, però es manté per si de cas)
   let tol = 28;
   let mirror = false;
-  let mirrorOffset = 0;   // píxels de desplaçament del reflex
+  let mirrorOffset = 0;
   let drawing = false;
   let last = null;
   const history = [];
@@ -330,7 +361,6 @@
         const s = maxW / W;
         W = Math.round(W * s); H = Math.round(H * s);
       }
-      // Eix vertical exactament al mig
       mid = Math.floor(W / 2);
 
       cv.width = W; cv.height = H;
@@ -339,8 +369,8 @@
 
       spin.style.display = 'none';
 
+      // Per defecte: meitat DRETA
       studentHalf = 'right';
-      detectStudentHalf();
       updateHalfUI();
 
       // Recuperar l'ajust de desplaçament desat per a aquesta làmima
@@ -409,53 +439,8 @@
     };
   }
 
-  // ---------- Detecció de meitat ----------
+  // ---------- Meitat de l'alumne ----------
   let studentHalf = 'right';
-
-  function countPaintInHalf(side){
-    const tw = Math.min(W, 240);
-    const th = Math.round(H * (tw / W));
-    const tmp = document.createElement('canvas');
-    tmp.width = tw; tmp.height = th;
-    const tctx = tmp.getContext('2d', {willReadFrequently:true});
-    tctx.drawImage(img, 0, 0, tw, th);
-    const data = tctx.getImageData(0, 0, tw, th).data;
-    const m = Math.floor(tw / 2);
-
-    let count = 0, lumSum = 0;
-    for (let y = 0; y < th; y++){
-      for (let x = 0; x < tw; x++){
-        const isSide = (side === 'left') ? (x < m) : (x >= m);
-        if (!isSide) continue;
-        const i = (y * tw + x) * 4;
-        const cls = classifyPixel(data[i], data[i+1], data[i+2], data[i+3]);
-        if (cls && cls !== 'Fons'){
-          count++;
-          const hsl = rgbToHsl(data[i], data[i+1], data[i+2]);
-          lumSum += hsl.l;
-        }
-      }
-    }
-    return {count, lum: count > 0 ? lumSum / count : 1};
-  }
-
-  function detectStudentHalf(){
-    try{
-      const L = countPaintInHalf('left');
-      const R = countPaintInHalf('right');
-      if (L.count === 0 && R.count === 0){ studentHalf = 'right'; return; }
-      if (L.count === 0){ studentHalf = 'left'; return; }
-      if (R.count === 0){ studentHalf = 'right'; return; }
-
-      if (R.lum + 0.10 < L.lum){
-        studentHalf = 'left';
-      } else {
-        studentHalf = 'right';
-      }
-    }catch(e){
-      studentHalf = 'right';
-    }
-  }
 
   function updateHalfUI(){
     if (halfLabelEl){
@@ -473,37 +458,11 @@
     return x >= mid;
   }
 
-  // *** REFLEXIÓ EXACTA + desplaçament ajustable ***
   function reflectX(x){
     return 2 * mid - x + mirrorOffset;
   }
 
-  function strokeSegment(a, b){
-    const drawOne = (ax, ay, bx, by) => {
-      lctx.save();
-      lctx.lineCap = 'round';
-      lctx.lineJoin = 'round';
-      lctx.lineWidth = size;
-      if (tool === 'eraser'){
-        lctx.globalCompositeOperation = 'destination-out';
-        lctx.strokeStyle = 'rgba(0,0,0,1)';
-      }else{
-        lctx.globalCompositeOperation = 'source-over';
-        lctx.strokeStyle = color;
-      }
-      lctx.beginPath();
-      lctx.moveTo(ax, ay);
-      lctx.lineTo(bx, by);
-      lctx.stroke();
-      lctx.restore();
-    };
-
-    drawOne(a.x, a.y, b.x, b.y);
-    if (mirror){
-      drawOne(reflectX(a.x), a.y, reflectX(b.x), b.y);
-    }
-  }
-
+  // ---------- OMPLIMENT / ESBORRAT ----------
   function floodRegion(px, py, mode){
     px = Math.round(px); py = Math.round(py);
     if (px < 0 || py < 0 || px >= W || py >= H) return;
@@ -617,50 +576,23 @@
   function onDown(e){
     e.preventDefault();
     const p = pos(e);
-    if (tool === 'picker'){ pickColorAt(p.x, p.y); return; }
     if (!inStudentHalf(p.x)) return;
     if (tool === 'bucket'){ floodRegion(p.x, p.y, 'fill'); return; }
     if (tool === 'eraser'){ floodRegion(p.x, p.y, 'erase'); return; }
-    drawing = true; last = p;
-    strokeSegment(p, p);
-    redraw();
   }
 
-  function onMove(e){
-    if (!drawing) return;
-    e.preventDefault();
-    const p = pos(e);
-    if (!inStudentHalf(p.x)){ last = null; return; }
-    if (last) strokeSegment(last, p);
-    else strokeSegment(p, p);
-    last = p;
-    redraw();
-  }
+  // Ja no hi ha pinzell, però mantenim els listeners per si de cas
+  function onMove(e){ /* res */ }
+  function onUp(){ /* res */ }
 
-  function onUp(){
-    if (!drawing) return;
-    drawing = false; last = null;
-    pushHistory();
-  }
-
-  function pickColorAt(x, y){
-    try{
-      const sx = Math.round(x * img.naturalWidth / W);
-      const sy = Math.round(y * img.naturalHeight / H);
-      const tmp = document.createElement('canvas');
-      tmp.width = 1; tmp.height = 1;
-      const tctx = tmp.getContext('2d');
-      tctx.drawImage(img, sx, sy, 1, 1, 0, 0, 1, 1);
-      const d = tctx.getImageData(0, 0, 1, 1).data;
-      if (d[3] < 10) return;
-      color = '#' + [d[0], d[1], d[2]].map(v => v.toString(16).padStart(2,'0')).join('');
-      tool = 'brush'; updateToolUI();
-    }catch(e){
-      alert('No es pot llegir el color (CORS). Prova de pintar amb la paleta.');
-    }
-  }
-
-  // ---------- COMPROVACIÓ per DILATACIÓ DE MAPES ----------
+  // ---------- COMPROVACIÓ MILLORADA ----------
+  // Estratègia:
+  // 1) Escalem a ~400 px.
+  // 2) Pintem el model reflectit en un canvas "esperat".
+  // 3) Pintem el que ha fet l'alumne en un canvas "alumne".
+  // 4) Per a cada píxel, mirem si l'alumne (amb un petit filtre de
+  //    morfologia: dilatació 5x5) cobreix el píxel esperat.
+  // 5) La forma = cobertura del model per part de l'alumne.
   function checkSymmetry(){
     if (!img.complete || !img.naturalWidth){
       resultEl.className = 'result bad';
@@ -671,7 +603,7 @@
       const sw = Math.min(W, 400);
       const sh = Math.round(H * (sw / W));
       const m = Math.floor(sw / 2);
-      const dilateR = Math.max(2, Math.round(sw / 100)); // ~4 px a 400 px
+      const dilateR = Math.max(3, Math.round(sw / 80)); // ~5 px a 400 px
 
       const baseC = document.createElement('canvas');
       baseC.width = sw; baseC.height = sh;
@@ -685,6 +617,7 @@
       lx.drawImage(layer, 0, 0, sw, sh);
       const lay = lx.getImageData(0, 0, sw, sh).data;
 
+      // Mapes de categoria (0=res, 1=Blau, 2=Vermell, 3=Verd)
       const modelMap = new Uint8Array(sw * sh);
       const studentMap = new Uint8Array(sw * sh);
       const catToNum = {'Blau':1, 'Vermell':2, 'Verd':3};
@@ -694,28 +627,37 @@
           const isStudent = (studentHalf === 'left') ? (x < m) : (x >= m);
           if (!isStudent) continue;
 
+          // Model reflectit (llegim el píxel reflectit de la meitat model)
           const rx = (studentHalf === 'left') ? (x + m) : (x - m);
           if (rx >= 0 && rx < sw){
             const bi = (y * sw + rx) * 4;
             const mc = classifyPixel(base[bi], base[bi+1], base[bi+2], base[bi+3]);
             if (mc && mc !== 'Fons') modelMap[y * sw + x] = catToNum[mc] || 0;
           }
+          // Pintura de l'alumne (llegim el pixel directe de la capa)
           const li = (y * sw + x) * 4;
           const sc = classifyPixel(lay[li], lay[li+1], lay[li+2], lay[li+3]);
           if (sc && sc !== 'Fons') studentMap[y * sw + x] = catToNum[sc] || 0;
         }
       }
 
+      // Dilatació: retorna la categoria dominant en un radi dilateR
       function dilateLookup(map, x, y, r){
+        const counts = [0,0,0,0];
         for (let dy = -r; dy <= r; dy++){
           for (let dx = -r; dx <= r; dx++){
             const xx = x + dx, yy = y + dy;
             if (xx < 0 || yy < 0 || xx >= sw || yy >= sh) continue;
             const v = map[yy * sw + xx];
-            if (v) return v;
+            if (v) counts[v]++;
           }
         }
-        return 0;
+        // Retorna la categoria més freqüent
+        let best = 0, bestC = 0;
+        for (let k = 1; k < 4; k++){
+          if (counts[k] > bestC){ bestC = counts[k]; best = k; }
+        }
+        return best;
       }
 
       let modelPaintPixels = 0;
@@ -794,22 +736,13 @@
 
   // ---------- UI ----------
   function updateToolUI(){
-    document.getElementById('brushBtn').classList.toggle('active', tool === 'brush');
     document.getElementById('bucketBtn').classList.toggle('active', tool === 'bucket');
     document.getElementById('eraserBtn').classList.toggle('active', tool === 'eraser');
-    document.getElementById('pickBtn').classList.toggle('active', tool === 'picker');
     document.querySelectorAll('.swatch').forEach(s => s.classList.toggle('active', s.dataset.color === color));
   }
 
-  document.getElementById('brushBtn').onclick = () => { tool = 'brush'; updateToolUI(); };
   document.getElementById('bucketBtn').onclick = () => { tool = 'bucket'; updateToolUI(); };
   document.getElementById('eraserBtn').onclick = () => { tool = 'eraser'; updateToolUI(); };
-  document.getElementById('pickBtn').onclick = () => { tool = 'picker'; updateToolUI(); };
-
-  document.getElementById('size').oninput = (e) => {
-    size = +e.target.value;
-    document.getElementById('sizeVal').textContent = size;
-  };
 
   document.getElementById('tol').oninput = (e) => {
     tol = +e.target.value;
@@ -817,7 +750,7 @@
   };
 
   document.querySelectorAll('.swatch').forEach(sw => {
-    sw.onclick = () => { color = sw.dataset.color; tool = 'brush'; updateToolUI(); };
+    sw.onclick = () => { color = sw.dataset.color; tool = 'bucket'; updateToolUI(); };
   });
 
   document.getElementById('undoBtn').onclick = () => {
@@ -851,7 +784,6 @@
     e.target.classList.toggle('active', mirror);
   };
 
-  // --- Ajust del desplaçament del mirall ---
   function applyMirrorOffset(v){
     mirrorOffset = v;
     offValEl.textContent = v;
