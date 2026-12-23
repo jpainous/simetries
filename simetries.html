@@ -321,8 +321,8 @@
         W = Math.round(W * s); H = Math.round(H * s);
       }
       // Eix vertical exactament al mig
-      mid = Math.floor(W / 2);
-
+      // mid = Math.floor(W / 2)
+      mid = Math.floor(W / 2) - 1;
       cv.width = W; cv.height = H;
       layer.width = W; layer.height = H;
       lctx.clearRect(0, 0, W, H);
