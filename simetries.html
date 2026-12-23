@@ -205,6 +205,7 @@
       <div class="group">
         <label>Mode mirall (opcional)</label>
         <button id="mirrorBtn">🔁 Mirall: OFF</button>
+        <div class="hint">Quan és ON, el que pintes a la meitat de l'alumne també es dibuixa reflectit a l'altra meitat (pintar amb simetria automàtica).</div>
       </div>
 
       <div class="group">
@@ -275,21 +276,19 @@
     return {h, s, l};
   }
 
-  // Classifica un píxel en 'Blau' | 'Vermell' | 'Verd' | 'Fons' | null
   function classifyPixel(r, g, b, a){
     if (a < 20) return null;
     const hsl = rgbToHsl(r, g, b);
     const max = Math.max(r,g,b), min = Math.min(r,g,b);
     const sat = max - min;
 
-    // Fons crema/groc: to 35-85°, lluminositat alta, saturació moderada
+    // Fons crema/groc
     if (hsl.h >= 35 && hsl.h <= 85 && hsl.l > 0.55 && sat > 20 && sat < 160){
       return 'Fons';
     }
     // Grisos/línies/blancs
     if (sat < 50) return null;
 
-    // Triem el color de referència amb el to més proper
     let best = 0, bestDiff = 999;
     for (let i = 0; i < REFS.length; i++){
       let d = Math.abs(hsl.h - REFS[i].h) % 360;
@@ -320,6 +319,7 @@
         const s = maxW / W;
         W = Math.round(W * s); H = Math.round(H * s);
       }
+      // Eix vertical exactament al mig
       mid = Math.floor(W / 2);
 
       cv.width = W; cv.height = H;
@@ -422,8 +422,6 @@
       if (L.count === 0){ studentHalf = 'left'; return; }
       if (R.count === 0){ studentHalf = 'right'; return; }
 
-      // El model sol ser el color més fosc.
-      // Si la meitat DRETA és clarament més fosca, model a la dreta → alumne esquerra.
       if (R.lum + 0.10 < L.lum){
         studentHalf = 'left';
       } else {
@@ -445,8 +443,10 @@
     return x >= mid;
   }
 
+  // *** REFLEXIÓ EXACTA respecte de l'eix x = mid ***
+  // (abans feia x ± mid, que és una TRANSLACIÓ, no una reflexió)
   function reflectX(x){
-    return (studentHalf === 'left') ? (x + mid) : (x - mid);
+    return 2 * mid - x;
   }
 
   function strokeSegment(a, b){
@@ -629,10 +629,7 @@
     }
   }
 
-  // ---------- COMPROVACIÓ ----------
-  // La forma només compta els píxels on el MODEL té pintura (és a dir, on
-  // cal pintar). Si no has pintat res, la forma dona 0%.
-  // El color es valida per CATEGORIA (Blau/Vermell/Verd), no per codi exacte.
+  // ---------- COMPROVACIÓ amb tolerància a vores ----------
   function checkSymmetry(){
     if (!img.complete || !img.naturalWidth){
       resultEl.className = 'result bad';
@@ -643,6 +640,7 @@
       const sw = Math.min(W, 400);
       const sh = Math.round(H * (sw / W));
       const m = Math.floor(sw / 2);
+      const scale = sw / W;
 
       const baseC = document.createElement('canvas');
       baseC.width = sw; baseC.height = sh;
@@ -656,11 +654,36 @@
       lx.drawImage(layer, 0, 0, sw, sh);
       const lay = lx.getImageData(0, 0, sw, sh).data;
 
-      // Comptadors
-      let modelPaintPixels = 0;   // píxels on el model té pintura (cal pintar)
-      let studentPaintOnModel = 0; // píxels on el model té pintura i tu també
+      // Classifiquem el model a la meitat reflectida (la que cal copiar)
+      // i el que ha pintat l'alumne.
+      // Primer: mapes de "pintat" amb tolerància de veïnatge (radi 2 px)
+      function isPaintAt(data, x, y){
+        if (x < 0 || y < 0 || x >= sw || y >= sh) return null;
+        const i = (y * sw + x) * 4;
+        return classifyPixel(data[i], data[i+1], data[i+2], data[i+3]);
+      }
+      function isPaintNeighbor(data, x, y, rad){
+        // Retorna la categoria dominant en un entorn (rad px)
+        let best = null, bestCount = 0;
+        const counts = {'Blau':0, 'Vermell':0, 'Verd':0};
+        for (let dy = -rad; dy <= rad; dy++){
+          for (let dx = -rad; dx <= rad; dx++){
+            const c = isPaintAt(data, x+dx, y+dy);
+            if (c === 'Blau' || c === 'Vermell' || c === 'Verd') counts[c]++;
+          }
+        }
+        for (const k in counts){
+          if (counts[k] > bestCount){ bestCount = counts[k]; best = k; }
+        }
+        return bestCount > 0 ? best : null;
+      }
+
+      const RAD = 2; // radi de tolerància (a escala 400px)
+
+      let modelPaintPixels = 0;
+      let studentPaintOnModel = 0;
+      let studentPaintOutside = 0;
       let colorTotal = 0, colorOk = 0;
-      let studentPaintOutside = 0; // píxels on tu has pintat però el model no
 
       const modelCounts = {'Blau':0, 'Vermell':0, 'Verd':0};
       const studCounts  = {'Blau':0, 'Vermell':0, 'Verd':0};
@@ -673,13 +696,10 @@
           const rx = (studentHalf === 'left') ? (x + m) : (x - m);
           if (rx < 0 || rx >= sw) continue;
 
-          const bi = (y * sw + rx) * 4;
-          const mCls = classifyPixel(base[bi], base[bi+1], base[bi+2], base[bi+3]);
+          const mCls = isPaintNeighbor(base, rx, y, RAD);
           const modelIsPaint = (mCls === 'Blau' || mCls === 'Vermell' || mCls === 'Verd');
 
-          const li = (y * sw + x) * 4;
-          const lr = lay[li], lg = lay[li+1], lb = lay[li+2], la = lay[li+3];
-          const sCls = (la > 20) ? classifyPixel(lr, lg, lb, la) : null;
+          const sCls = isPaintNeighbor(lay, x, y, RAD);
           const studentIsPaint = (sCls === 'Blau' || sCls === 'Vermell' || sCls === 'Verd');
 
           if (modelIsPaint){
@@ -703,13 +723,9 @@
         return;
       }
 
-      // Forma: quants dels píxels que calia pintar has pintat
-      const shapeCover = studentPaintOnModel / modelPaintPixels; // 0..1
-      // Penalització per pintar fora de lloc
+      const shapeCover = studentPaintOnModel / modelPaintPixels;
       const outsidePenalty = Math.min(1, studentPaintOutside / modelPaintPixels);
       const shapeScore = Math.max(0, shapeCover * (1 - outsidePenalty * 0.5));
-
-      // Color: dels píxels on has pintat sobre el model, quants tenen la categoria correcta
       const colorScore = colorTotal > 0 ? colorOk / colorTotal : 0;
 
       const score = Math.round((shapeScore * 0.7 + colorScore * 0.3) * 100);
