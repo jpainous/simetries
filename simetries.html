@@ -209,6 +209,13 @@
       </div>
 
       <div class="group">
+        <label>Ajust del mirall (desplaçament): <span id="offVal">0</span> px</label>
+        <input type="range" id="mirrorOffset" min="-20" max="20" step="1" value="0">
+        <button id="resetOffBtn" style="width:100%">↺ Reiniciar a 0</button>
+        <div class="hint">Mou el lliscador fins que el reflex caigui exactament sobre la línia magenta. El valor es desa per làmima.</div>
+      </div>
+
+      <div class="group">
         <label>Comprovació</label>
         <button id="checkBtn" class="ok">✓ Comprova la simetria</button>
         <div class="result" id="result">Encara no has comprovat res.</div>
@@ -234,6 +241,8 @@
   const resultEl = document.getElementById('result');
   const halfLabelEl = document.getElementById('halfLabel');
   const halfHintEl = document.getElementById('halfHint');
+  const mirrorOffsetInput = document.getElementById('mirrorOffset');
+  const offValEl = document.getElementById('offVal');
 
   totalEl.textContent = URLS.length;
 
@@ -249,6 +258,7 @@
   let size = 14;
   let tol = 28;
   let mirror = false;
+  let mirrorOffset = 0;   // píxels de desplaçament del reflex
   let drawing = false;
   let last = null;
   const history = [];
@@ -321,8 +331,8 @@
         W = Math.round(W * s); H = Math.round(H * s);
       }
       // Eix vertical exactament al mig
-      // mid = Math.floor(W / 2)
-      mid = Math.floor(W / 2) + 1;
+      mid = Math.floor(W / 2);
+
       cv.width = W; cv.height = H;
       layer.width = W; layer.height = H;
       lctx.clearRect(0, 0, W, H);
@@ -332,6 +342,20 @@
       studentHalf = 'right';
       detectStudentHalf();
       updateHalfUI();
+
+      // Recuperar l'ajust de desplaçament desat per a aquesta làmima
+      try {
+        const saved = localStorage.getItem('simetria_offset_' + current);
+        if (saved !== null){
+          mirrorOffset = parseInt(saved, 10) || 0;
+        } else {
+          mirrorOffset = 0;
+        }
+      } catch(e){
+        mirrorOffset = 0;
+      }
+      mirrorOffsetInput.value = mirrorOffset;
+      offValEl.textContent = mirrorOffset;
 
       redraw();
       pushHistory();
@@ -449,9 +473,9 @@
     return x >= mid;
   }
 
-  // *** REFLEXIÓ EXACTA respecte de l'eix x = mid ***
+  // *** REFLEXIÓ EXACTA + desplaçament ajustable ***
   function reflectX(x){
-    return 2 * mid - x;
+    return 2 * mid - x + mirrorOffset;
   }
 
   function strokeSegment(a, b){
@@ -637,10 +661,6 @@
   }
 
   // ---------- COMPROVACIÓ per DILATACIÓ DE MAPES ----------
-  // 1) Mapes binaris: pintat/no pintat per al model reflectit i per a l'alumne.
-  // 2) Dilatem el mapa de l'alumne amb un radi (cobreix fils blancs del bucket).
-  // 3) Calculem cobertura = píxels del model coberts per l'alumne dilatat / total model.
-  // 4) Fora = píxels de l'alumne dilatats que no són model.
   function checkSymmetry(){
     if (!img.complete || !img.naturalWidth){
       resultEl.className = 'result bad';
@@ -651,7 +671,6 @@
       const sw = Math.min(W, 400);
       const sh = Math.round(H * (sw / W));
       const m = Math.floor(sw / 2);
-      // Radi de dilatació proporcional a la mida escalada
       const dilateR = Math.max(2, Math.round(sw / 100)); // ~4 px a 400 px
 
       const baseC = document.createElement('canvas');
@@ -666,23 +685,10 @@
       lx.drawImage(layer, 0, 0, sw, sh);
       const lay = lx.getImageData(0, 0, sw, sh).data;
 
-      // Mapes binaris de categoria (0=res, 1=Blau, 2=Vermell, 3=Verd)
       const modelMap = new Uint8Array(sw * sh);
       const studentMap = new Uint8Array(sw * sh);
       const catToNum = {'Blau':1, 'Vermell':2, 'Verd':3};
 
-      for (let y = 0; y < sh; y++){
-        for (let x = 0; x < sw; x++){
-          const i = (y * sw + x) * 4;
-          // Model reflectit: llegim el píxel reflectit de la meitat del model
-          const rx = (studentHalf === 'left') ? (x + m) : (x - m);
-          if (rx >= 0 && rx < sw){
-            const c = classifyPixel(base[i], base[i+1], base[i+2], base[i+3]); // no, cal base a rx
-          }
-        }
-      }
-
-      // Omplim els mapes correctament
       for (let y = 0; y < sh; y++){
         for (let x = 0; x < sw; x++){
           const isStudent = (studentHalf === 'left') ? (x < m) : (x >= m);
@@ -700,16 +706,7 @@
         }
       }
 
-      // Dilatació del mapa de l'alumne: un píxel es considera "cobert" si
-      // en un radi dilateR hi ha algun píxel pintat per l'alumne.
-      // Ho fem amb una passada de distància aproximada (simple: per cada
-      // píxel mirem si hi ha pintat en un quadrat de radi dilateR).
-      function isPainted(map, x, y, r){
-        if (x < 0 || y < 0 || x >= sw || y >= sh) return 0;
-        return map[y * sw + x];
-      }
       function dilateLookup(map, x, y, r){
-        // Busquem el primer píxel pintat dins del radi
         for (let dy = -r; dy <= r; dy++){
           for (let dx = -r; dx <= r; dx++){
             const xx = x + dx, yy = y + dy;
@@ -745,9 +742,9 @@
             if (sDilatedV){
               studentPaintOnModel++;
               colorTotal++;
-              studCounts[numToCat[sDirectV || sDilatedV]]++;
-              // El color es valida amb el píxel més proper de l'alumne
-              if ((sDirectV || sDilatedV) === mV) colorOk++;
+              const chosen = sDirectV || sDilatedV;
+              studCounts[numToCat[chosen]]++;
+              if (chosen === mV) colorOk++;
             }
           } else {
             if (sDirectV) studentPaintOutside++;
@@ -852,6 +849,22 @@
     mirror = !mirror;
     e.target.textContent = '🔁 Mirall: ' + (mirror ? 'ON' : 'OFF');
     e.target.classList.toggle('active', mirror);
+  };
+
+  // --- Ajust del desplaçament del mirall ---
+  function applyMirrorOffset(v){
+    mirrorOffset = v;
+    offValEl.textContent = v;
+    try { localStorage.setItem('simetria_offset_' + current, String(v)); } catch(e){}
+  }
+
+  mirrorOffsetInput.oninput = (e) => {
+    applyMirrorOffset(+e.target.value);
+  };
+
+  document.getElementById('resetOffBtn').onclick = () => {
+    mirrorOffsetInput.value = 0;
+    applyMirrorOffset(0);
   };
 
   document.getElementById('checkBtn').onclick = checkSymmetry;
