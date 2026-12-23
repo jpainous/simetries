@@ -75,7 +75,6 @@
     background:#fff; color:var(--muted); font-size:.9rem;
   }
 
-  /* ---- TARGETA DESTACADA: MEITAT A PINTAR ---- */
   .half-card{
     background:var(--warn-bg);
     border:2px solid var(--warn-border);
@@ -108,7 +107,7 @@
 <body>
 <div class="wrap">
   <h1>🪞 Simetries — eix VERTICAL (mirall esquerra ↔ dreta)</h1>
-  <div class="sub">La meitat acolorida és el model. Pinta l'altra meitat <strong>reflectida respecte de la línia VERTICAL del mig</strong>. Pots fer servir el pinzell o l'ompliment (bucket) per regions tancades.</div>
+  <div class="sub">La meitat acolorida és el model. Pinta l'altra meitat <strong>reflectida respecte de la línia VERTICAL del mig</strong>.</div>
 
   <div class="layout">
     <div class="stage">
@@ -130,7 +129,6 @@
 
     <aside class="toolbar">
 
-      <!-- TARGETA DESTACADA: MEITAT A PINTAR -->
       <div class="half-card">
         <div class="hc-title">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -188,7 +186,7 @@
       <div class="group">
         <label>Tolerància d'ompliment / goma: <span id="tolVal">28</span></label>
         <input type="range" id="tol" min="0" max="120" value="28">
-        <div class="hint">Més alt = omple (o esborra) zones amb colors semblants. Si l'ompliment "surt" de la regió, baixa-la.</div>
+        <div class="hint">Més alt = omple (o esborra) zones amb colors semblants.</div>
       </div>
 
       <div class="group">
@@ -210,7 +208,6 @@
       <div class="group">
         <label>Mode mirall (opcional)</label>
         <button id="mirrorBtn">🔁 Mirall: OFF</button>
-        <div class="hint">Si l'actives, el que pintes a la meitat de l'alumne es reflecteix automàticament a l'altra (útil per practicar).</div>
       </div>
 
       <div class="group">
@@ -245,11 +242,10 @@
   let current = 0;
   let W = 0, H = 0, mid = 0;
 
-  // Capa de l'alumne
   const layer = document.createElement('canvas');
   const lctx = layer.getContext('2d', {willReadFrequently:true});
 
-  let tool = 'brush';       // brush | bucket | eraser | picker
+  let tool = 'brush';
   let color = '#2563eb';
   let size = 14;
   let tol = 28;
@@ -257,6 +253,46 @@
   let drawing = false;
   let last = null;
   const history = [];
+
+  // ---------- Utilitats de color ----------
+  // RGB (0-255) -> HSL (h en graus 0-360, s i l en 0..1)
+  function rgbToHsl(r, g, b){
+    r /= 255; g /= 255; b /= 255;
+    const max = Math.max(r,g,b), min = Math.min(r,g,b);
+    let h = 0, s = 0, l = (max + min) / 2;
+    if (max !== min){
+      const d = max - min;
+      s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+      switch (max){
+        case r: h = (g - b) / d + (g < b ? 6 : 0); break;
+        case g: h = (b - r) / d + 2; break;
+        case b: h = (r - g) / d + 4; break;
+      }
+      h *= 60;
+    }
+    return {h, s, l};
+  }
+
+  // Diferència de to (angle més curt, 0..180)
+  function hueDiff(a, b){
+    let d = Math.abs(a - b) % 360;
+    return d > 180 ? 360 - d : d;
+  }
+
+  // Dues HSL són de la mateixa tonalitat?
+  // - si totes dues són poc saturades (grisos), mirem lluminositat
+  // - si tenen color, mirem que el to difereixi poc i que totes dues tinguin
+  //   una saturació mínima
+  function sameFamily(hslA, hslB, tolHue = 45){
+    const aGrey = hslA.s < 0.15;
+    const bGrey = hslB.s < 0.15;
+    if (aGrey && bGrey){
+      return Math.abs(hslA.l - hslB.l) < 0.35;
+    }
+    if (aGrey !== bGrey) return false;
+    const dh = hueDiff(hslA.h, hslB.h);
+    return dh <= tolHue;
+  }
 
   // ---------- Càrrega ----------
   function loadImage(i){
@@ -278,7 +314,7 @@
         const s = maxW / W;
         W = Math.round(W * s); H = Math.round(H * s);
       }
-      mid = Math.floor(W / 2);   // eix VERTICAL
+      mid = Math.floor(W / 2);
 
       cv.width = W; cv.height = H;
       layer.width = W; layer.height = H;
@@ -286,9 +322,6 @@
 
       spin.style.display = 'none';
 
-      // Per defecte, meitat DRETA (tal com demana l'usuari).
-      // Només si la detecció automàtica pot llegir píxels (CORS ok) i troba
-      // que el model és a la dreta, canvia a esquerra.
       studentHalf = 'right';
       detectStudentHalf();
       updateHalfLabel();
@@ -302,13 +335,11 @@
     img.src = URLS[i];
   }
 
-  // ---------- Dibuix ----------
   function redraw(){
     ctx.clearRect(0, 0, W, H);
     if (img.complete && img.naturalWidth) ctx.drawImage(img, 0, 0, W, H);
     ctx.drawImage(layer, 0, 0);
 
-    // Línia VERTICAL del mig
     ctx.save();
     ctx.strokeStyle = 'rgba(37,99,235,.55)';
     ctx.lineWidth = Math.max(1, W/700);
@@ -337,7 +368,6 @@
     im.src = dataUrl;
   }
 
-  // ---------- Coordenades ----------
   function pos(e){
     const r = cv.getBoundingClientRect();
     const clientX = e.touches ? e.touches[0].clientX : e.clientX;
@@ -348,47 +378,62 @@
     };
   }
 
-  // ---------- Detecció de la meitat de l'alumne ----------
-  // La meitat amb MÉS COLOR SATURAT = MODEL (acolorida)
-  // La meitat amb MENYS COLOR = ALUMNE (blanca, per pintar)
-  // Per defecte: 'right' (dreta).
-  let studentHalf = 'right'; // 'left' o 'right'
+  // ---------- Detecció de meitat ----------
+  let studentHalf = 'right';
+
+  function dominantHslOfHalf(side){
+    const tw = Math.min(W, 240);
+    const th = Math.round(H * (tw / W));
+    const tmp = document.createElement('canvas');
+    tmp.width = tw; tmp.height = th;
+    const tctx = tmp.getContext('2d', {willReadFrequently:true});
+    tctx.drawImage(img, 0, 0, tw, th);
+    const data = tctx.getImageData(0, 0, tw, th).data;
+    const m = Math.floor(tw / 2);
+
+    let count = 0;
+    const buckets = new Map();
+    for (let y = 0; y < th; y++){
+      for (let x = 0; x < tw; x++){
+        const isSide = (side === 'left') ? (x < m) : (x >= m);
+        if (!isSide) continue;
+        const i = (y * tw + x) * 4;
+        const r = data[i], g = data[i+1], b = data[i+2], a = data[i+3];
+        if (a < 10) continue;
+        const mx = Math.max(r,g,b), mn = Math.min(r,g,b);
+        if (mx - mn < 40) continue;
+        count++;
+        const key = (r>>5) + ',' + (g>>5) + ',' + (b>>5);
+        buckets.set(key, (buckets.get(key)||0) + 1);
+      }
+    }
+    if (count === 0) return {h:0, s:0, l:1, count:0};
+    let bestKey = null, bestCount = 0;
+    for (const [k,v] of buckets){
+      if (v > bestCount){ bestCount = v; bestKey = k; }
+    }
+    const [br,bg,bb] = bestKey.split(',').map(n => (+n)*32 + 16);
+    const hsl = rgbToHsl(br,bg,bb);
+    return {...hsl, count};
+  }
+
   function detectStudentHalf(){
     try{
-      const tw = Math.min(W, 300);
-      const th = Math.round(H * (tw / W));
-      const tmp = document.createElement('canvas');
-      tmp.width = tw; tmp.height = th;
-      const tctx = tmp.getContext('2d', {willReadFrequently:true});
-      tctx.drawImage(img, 0, 0, tw, th);
-      const data = tctx.getImageData(0, 0, tw, th).data;
-      let leftColor = 0, rightColor = 0;
-      const m = Math.floor(tw / 2);
-      for (let y = 0; y < th; y++){
-        for (let x = 0; x < tw; x++){
-          const i = (y * tw + x) * 4;
-          const r = data[i], g = data[i+1], b = data[i+2], a = data[i+3];
-          if (a < 10) continue;
-          const mx = Math.max(r, g, b);
-          const mn = Math.min(r, g, b);
-          const sat = mx - mn;
-          if (sat > 40 && mx > 60){
-            if (x < m) leftColor++; else rightColor++;
-          }
-        }
-      }
-      // Si la meitat ESQUERRA té més color, llavors el model és a l'esquerra
-      // i l'alumne és la DRETA (que ja és el valor per defecte).
-      // Si la meitat DRETA té més color, el model és a la dreta
-      // i l'alumne és l'ESQUERRA.
-      // Només canviem el valor per defecte si tenim prou evidència.
-      if (rightColor > leftColor * 1.2){
+      const L = dominantHslOfHalf('left');
+      const R = dominantHslOfHalf('right');
+      if (L.count === 0 && R.count === 0){ studentHalf = 'right'; return; }
+      if (L.count === 0){ studentHalf = 'left'; return; }
+      if (R.count === 0){ studentHalf = 'right'; return; }
+
+      // El model sol ser més fosc (menys lluminositat) que el que pinta
+      // l'alumne. Si la meitat DRETA és clarament més fosca, el model és
+      // a la dreta i l'alumne a l'esquerra.
+      if (R.l + 0.10 < L.l){
         studentHalf = 'left';
       } else {
         studentHalf = 'right';
       }
     }catch(e){
-      // CORS o error: mantenim el valor per defecte 'right'
       studentHalf = 'right';
     }
   }
@@ -408,7 +453,6 @@
     return (studentHalf === 'left') ? (x + mid) : (x - mid);
   }
 
-  // ---------- Pintar amb pinzell ----------
   function strokeSegment(a, b){
     const drawOne = (ax, ay, bx, by) => {
       lctx.save();
@@ -433,7 +477,6 @@
     if (mirror) drawOne(reflectX(a.x), a.y, reflectX(b.x), b.y);
   }
 
-  // ---------- OMPLIMENT / ESBORRAT PER REGIÓ ----------
   function floodRegion(px, py, mode){
     px = Math.round(px); py = Math.round(py);
     if (px < 0 || py < 0 || px >= W || py >= H) return;
@@ -471,7 +514,6 @@
       const p = stack.pop();
       const x = p % W;
       const y = (p - x) / W;
-
       if (x < leftLimit || x >= rightLimit) continue;
 
       const i = p * 4;
@@ -545,30 +587,14 @@
     pushHistory();
   }
 
-  // ---------- Esdeveniments ----------
   function onDown(e){
     e.preventDefault();
     const p = pos(e);
-
-    if (tool === 'picker'){
-      pickColorAt(p.x, p.y);
-      return;
-    }
-
+    if (tool === 'picker'){ pickColorAt(p.x, p.y); return; }
     if (!inStudentHalf(p.x)) return;
-
-    if (tool === 'bucket'){
-      floodRegion(p.x, p.y, 'fill');
-      return;
-    }
-
-    if (tool === 'eraser'){
-      floodRegion(p.x, p.y, 'erase');
-      return;
-    }
-
-    drawing = true;
-    last = p;
+    if (tool === 'bucket'){ floodRegion(p.x, p.y, 'fill'); return; }
+    if (tool === 'eraser'){ floodRegion(p.x, p.y, 'erase'); return; }
+    drawing = true; last = p;
     strokeSegment(p, p);
     redraw();
   }
@@ -586,8 +612,7 @@
 
   function onUp(){
     if (!drawing) return;
-    drawing = false;
-    last = null;
+    drawing = false; last = null;
     pushHistory();
   }
 
@@ -602,14 +627,16 @@
       const d = tctx.getImageData(0, 0, 1, 1).data;
       if (d[3] < 10) return;
       color = '#' + [d[0], d[1], d[2]].map(v => v.toString(16).padStart(2,'0')).join('');
-      tool = 'brush';
-      updateToolUI();
+      tool = 'brush'; updateToolUI();
     }catch(e){
       alert('No es pot llegir el color (CORS). Prova de pintar amb la paleta.');
     }
   }
 
-  // ---------- Comprovació ----------
+  // ---------- COMPROVACIÓ (per forma + tonalitat) ----------
+  // 70% forma: píxel a píxel, la zona pintada coincideix amb el reflex del model.
+  // 30% tonalitat: el to mitjà dels píxels pintats coincideix amb el to mitjà
+  //                del model (amb tolerància àmplia, no cal color exacte).
   function checkSymmetry(){
     if (!img.complete || !img.naturalWidth){
       resultEl.className = 'result bad';
@@ -633,8 +660,11 @@
       lx.drawImage(layer, 0, 0, sw, sh);
       const lay = lx.getImageData(0, 0, sw, sh).data;
 
-      let total = 0, ok = 0, painted = 0;
-      const thresh = 60;
+      let shapeTotal = 0, shapeOk = 0;
+      // Acumuladors per al to mitjà (en HSL)
+      // Ho fem amb mitjana vectorial de l'angle de to per evitar el salt 359→0
+      let sumHueX = 0, sumHueY = 0, sumSat = 0, sumLum = 0, nModel = 0;
+      let sumHueX2 = 0, sumHueY2 = 0, sumSat2 = 0, sumLum2 = 0, nStudent = 0;
 
       for (let y = 0; y < sh; y++){
         for (let x = 0; x < sw; x++){
@@ -646,32 +676,77 @@
 
           const bi = (y * sw + rx) * 4;
           const br = base[bi], bg = base[bi+1], bb = base[bi+2], ba = base[bi+3];
-          const modelIsInk = ba > 20 && (br < 245 || bg < 245 || bb < 245);
+          const bmx = Math.max(br,bg,bb), bmn = Math.min(br,bg,bb);
+          const modelIsPaint = ba > 20 && (bmx - bmn > 40);
 
           const li = (y * sw + x) * 4;
           const lr = lay[li], lg = lay[li+1], lb = lay[li+2], la = lay[li+3];
-          const studentPainted = la > 20;
+          const studentIsPaint = la > 20;
 
-          if (modelIsInk){
-            total++;
-            if (studentPainted){
-              const dr = Math.abs(lr - br), dg = Math.abs(lg - bg), db = Math.abs(lb - bb);
-              if (dr <= thresh && dg <= thresh && db <= thresh) ok++;
-            }
-          } else {
-            if (studentPainted && la > 80) painted++;
+          shapeTotal++;
+          if (modelIsPaint === studentIsPaint) shapeOk++;
+
+          if (modelIsPaint){
+            const hsl = rgbToHsl(br,bg,bb);
+            const rad = hsl.h * Math.PI / 180;
+            sumHueX += Math.cos(rad);
+            sumHueY += Math.sin(rad);
+            sumSat += hsl.s;
+            sumLum += hsl.l;
+            nModel++;
+          }
+          if (studentIsPaint){
+            const hsl = rgbToHsl(lr,lg,lb);
+            const rad = hsl.h * Math.PI / 180;
+            sumHueX2 += Math.cos(rad);
+            sumHueY2 += Math.sin(rad);
+            sumSat2 += hsl.s;
+            sumLum2 += hsl.l;
+            nStudent++;
           }
         }
       }
 
-      if (total === 0){
+      if (shapeTotal === 0){
         resultEl.className = 'result mid';
-        resultEl.textContent = 'No s\'ha detectat zona de color al model. Comprova la imatge.';
+        resultEl.textContent = 'No s\'ha pogut analitzar la imatge.';
         return;
       }
 
-      const penalty = Math.min(0.5, painted / total);
-      const score = Math.max(0, Math.round((ok / total) * (1 - penalty) * 100));
+      const shapeScore = shapeOk / shapeTotal; // 0..1
+
+      // Tonalitat: cal que l'alumne hagi pintat alguna cosa
+      let toneScore = 0;
+      let infoTone = '';
+      if (nModel > 0 && nStudent > 0){
+        const modelHue = (Math.atan2(sumHueY, sumHueX) * 180 / Math.PI + 360) % 360;
+        const studHue  = (Math.atan2(sumHueY2, sumHueX2) * 180 / Math.PI + 360) % 360;
+        const modelSat = sumSat / nModel;
+        const studSat  = sumSat2 / nStudent;
+        const modelLum = sumLum / nModel;
+        const studLum  = sumLum2 / nStudent;
+
+        const modelHsl = {h: modelHue, s: modelSat, l: modelLum};
+        const studHsl  = {h: studHue,  s: studSat,  l: studLum};
+
+        // Acceptem mateixa família de color amb tolerància de to 45°
+        // (i si tots dos són grisos, comparem lluminositat)
+        const same = sameFamily(modelHsl, studHsl, 45);
+        const dh = hueDiff(modelHue, studHue);
+        // Puntuació de to: 1 si dh <= 20, baixa linealment fins a 0 a 90°
+        const hueScore = Math.max(0, 1 - Math.max(0, dh - 20) / 70);
+        // Si són grisos, mirem lluminositat
+        if (modelSat < 0.15 && studSat < 0.15){
+          const dl = Math.abs(modelLum - studLum);
+          toneScore = Math.max(0, 1 - dl / 0.5);
+        } else {
+          toneScore = same ? Math.max(0.5, hueScore) : hueScore * 0.5;
+        }
+
+        infoTone = `<br><small>To model: ${Math.round(modelHue)}° · To teu: ${Math.round(studHue)}° · diferència ${Math.round(dh)}°</small>`;
+      }
+
+      const score = Math.round((shapeScore * 0.7 + toneScore * 0.3) * 100);
 
       let cls = 'bad', msg = '';
       if (score >= 85){ cls = 'good'; msg = '🎉 Molt bé! Simetria gairebé perfecta.'; }
@@ -679,7 +754,7 @@
       else { cls = 'bad'; msg = '🔁 Revisa la simetria: recorda que és un mirall respecte de l\'eix VERTICAL del mig.'; }
 
       resultEl.className = 'result ' + cls;
-      resultEl.innerHTML = `<strong>${score}%</strong> d'encert.<br>${msg}`;
+      resultEl.innerHTML = `<strong>${score}%</strong> d'encert.<br>${msg}${infoTone}`;
     }catch(e){
       resultEl.className = 'result mid';
       resultEl.textContent = 'No s\'ha pogut comprovar (CORS). Si publiques les imatges al mateix domini que l\'HTML, funcionarà.';
@@ -769,7 +844,6 @@
   cv.addEventListener('touchmove', onMove, {passive:false});
   window.addEventListener('touchend', onUp);
 
-  // Inici
   loadImage(0);
 })();
 </script>
