@@ -192,7 +192,7 @@
       <div class="card">
         <h3>Eina</h3>
         <div class="group">
-          <button id="bucketBtn" class="tool active" title="Omple el triangle clicat">
+          <button id="bucketBtn" class="tool active" title="1 clic = pinta el triangle. 2n clic sobre el mateix = canvia de color.">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <path d="M3.5 10.5 L10.5 3.5 L16.5 9.5 L9.5 16.5 Z"/>
               <path d="M16.5 9.5 C18.5 11 20 12.5 20 15 A2.5 2.5 0 0 1 15 15 C15 12.5 16.5 11 16.5 9.5 Z" fill="currentColor" fill-opacity="0.15"/>
@@ -209,6 +209,7 @@
             Goma
           </button>
         </div>
+        <div class="hint">1 clic pinta un triangle. Si tornes a clicar el mateix, canvia al següent color.</div>
       </div>
 
       <!-- Targeta 3: Colors -->
@@ -321,15 +322,19 @@
   let studentHalf = 'right';
   let color = '#0000FF';
   let tool = 'bucket';
-  let mirrorAuto = false;
+  let mirrorAuto = false;         // OFF per defecte
   let reproductionMode = 'mirror';
   const history = [];
+
+  // Últim clic per evitar dobles esdeveniments en clics molt ràpids
+  let lastClickTime = 0;
 
   const REFS = [
     {name:'Blau',    h:240, hex:'#0000FF'},
     {name:'Vermell', h:0,   hex:'#FF0000'},
     {name:'Verd',    h:120, hex:'#00CC00'}
   ];
+  const COLOR_ORDER = ['Blau', 'Vermell', 'Verd'];
 
   function hexToHue(hex){
     const r = parseInt(hex.slice(1,3),16), g = parseInt(hex.slice(3,5),16), b = parseInt(hex.slice(5,7),16);
@@ -356,6 +361,11 @@
       if (d < bestDiff){ bestDiff = d; best = ref.name; }
     }
     return best;
+  }
+
+  function colorHexFromName(name){
+    const ref = REFS.find(x => x.name === name);
+    return ref ? ref.hex : '#000000';
   }
 
   function emptyBoard(){
@@ -400,12 +410,7 @@
     draw();
   }
 
-  // ---------- DIBUIX: 4 triangles amb base a cada vora ----------
-  // El centre de la cel·la és (cx + s/2, cy + s/2).
-  // Sub 0 = Top    (base a dalt):    (x0,y0), (x1,y0), (xc,yc)
-  // Sub 1 = Right  (base a dreta):   (x1,y0), (x1,y1), (xc,yc)
-  // Sub 2 = Bottom (base a baix):    (x1,y1), (x0,y1), (xc,yc)
-  // Sub 3 = Left   (base a esquerra):(x0,y1), (x0,y0), (xc,yc)
+  // ---------- DIBUIX ----------
   function subToTriangle(cx, cy, sub){
     const s = cellSize;
     const x0 = cx, y0 = cy, x1 = cx + s, y1 = cy + s;
@@ -442,9 +447,8 @@
         for (let s = 0; s < 4; s++){
           const val = modelCells[c][r][s];
           if (val){
-            const ref = REFS.find(x => x.name === val);
             const tri = subToTriangle(c*cellSize, r*cellSize, s);
-            fillTriangle(tri, ref ? ref.hex : '#ccc');
+            fillTriangle(tri, colorHexFromName(val));
           }
         }
       }
@@ -456,9 +460,8 @@
         for (let s = 0; s < 4; s++){
           const val = studentCells[c][r][s];
           if (val){
-            const ref = REFS.find(x => x.name === val);
             const tri = subToTriangle(c*cellSize, r*cellSize, s);
-            fillTriangle(tri, ref ? ref.hex : '#ccc');
+            fillTriangle(tri, colorHexFromName(val));
           }
         }
       }
@@ -481,7 +484,7 @@
       ctx.stroke();
     }
 
-    // Diagonals de cada quadrat
+    // Diagonals
     ctx.strokeStyle = '#222';
     ctx.lineWidth = 1;
     for (let c = 0; c < COLS; c++){
@@ -504,12 +507,7 @@
     ctx.stroke();
   }
 
-  // ---------- DETECCIÓ DEL TRIANGLE CLICAT ----------
-  // Amb les dues diagonals, el quadrat queda dividit en 4 triangles amb
-  // vèrtex comú al centre. Per saber quin triangle conté el punt (lx, ly):
-  //   dx = lx - s/2, dy = ly - s/2
-  //   Si |dx| > |dy|: és Right (dx>0) o Left (dx<0)
-  //   Si |dy| > |dx|: és Bottom (dy>0) o Top (dy<0)
+  // ---------- DETECCIÓ DEL TRIANGLE ----------
   function cellFromPoint(x, y){
     const c = Math.floor(x / cellSize);
     const r = Math.floor(y / cellSize);
@@ -533,11 +531,6 @@
     return c >= N;
   }
 
-  // Reflexió d'una cel·la (c,r,sub) cap a l'altra meitat segons el mode.
-  // Amb la divisió en 4 triangles amb base a cada vora:
-  // - Mirror: la columna relativa s'inverteix (0↔5, 1↔4, ...) i
-  //           Right ↔ Left (sub 1 ↔ 3). Top i Bottom es mantenen.
-  // - Copy:   la columna relativa es manté i el sub es manté.
   function targetCell(c, r, sub){
     const inRight = c >= N;
     const rel = inRight ? (c - N) : c;
@@ -554,18 +547,31 @@
     return {c: destCol, r, s: destSub};
   }
 
+  // ---------- PINTAR: 1 clic = 1 triangle ----------
+  // - Si el triangle és buit: es pinta amb el color actiu.
+  // - Si el triangle ja té el color actiu: passa al següent color de la llista.
+  // - Si el triangle té un altre color: es pinta amb el color actiu.
+  // - L'eina Goma esborra el triangle.
   function applyAt(x, y){
     const cell = cellFromPoint(x, y);
     if (!cell) return;
     if (!inStudentHalf(cell.c)) return;
 
-    const colorName = colorNameFromHex(color);
+    const activeColorName = colorNameFromHex(color);
     const board = studentCells;
 
     if (tool === 'eraser'){
       board[cell.c][cell.r][cell.s] = null;
     } else {
-      board[cell.c][cell.r][cell.s] = colorName;
+      const current = board[cell.c][cell.r][cell.s];
+      if (current === activeColorName){
+        // Canvia al següent color de la llista
+        const idx = COLOR_ORDER.indexOf(current);
+        const next = COLOR_ORDER[(idx + 1) % COLOR_ORDER.length];
+        board[cell.c][cell.r][cell.s] = next;
+      } else {
+        board[cell.c][cell.r][cell.s] = activeColorName;
+      }
     }
 
     if (mirrorAuto){
@@ -574,21 +580,34 @@
         if (tool === 'eraser'){
           studentCells[m.c][m.r][m.s] = null;
         } else {
-          studentCells[m.c][m.r][m.s] = colorName;
+          studentCells[m.c][m.r][m.s] = board[cell.c][cell.r][cell.s];
         }
       }
     }
     draw();
   }
 
-  cv.addEventListener('click', (e) => {
+  // ---------- ESDEVENIMENT DE CLIC ----------
+  // Fem servir 'pointerdown' perquè és més immediat i evita dobles
+  // esdeveniments en clics ràpids o en dispositius tàctils.
+  function handleClick(e){
+    e.preventDefault();
+    const now = Date.now();
+    if (now - lastClickTime < 80) return; // anti-doble-clic molt ràpid
+    lastClickTime = now;
+
     const r = cv.getBoundingClientRect();
-    const x = (e.clientX - r.left) * (cv.width / r.width);
-    const y = (e.clientY - r.top) * (cv.height / r.height);
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    const x = (clientX - r.left) * (cv.width / r.width);
+    const y = (clientY - r.top) * (cv.height / r.height);
+
     history.push(JSON.stringify(studentCells));
     if (history.length > 25) history.shift();
     applyAt(x, y);
-  });
+  }
+
+  cv.addEventListener('pointerdown', handleClick);
 
   // ---------- Generador ----------
   function updateGenGrid(){
