@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Simetries — eix vertical + ompliment</title>
+<title>Simetries — generador + validació per cel·les</title>
 <style>
   :root{
     --bg:#f4f6fb; --card:#ffffff; --ink:#1f2937; --muted:#6b7280;
@@ -17,9 +17,9 @@
   }
   h1{font-size:1.25rem; margin:0 0 4px}
   .sub{color:var(--muted); font-size:.9rem; margin-bottom:14px}
-  .wrap{max-width:1150px; margin:0 auto}
-  .layout{display:grid; grid-template-columns:1fr 300px; gap:16px}
-  @media (max-width:860px){ .layout{grid-template-columns:1fr} }
+  .wrap{max-width:1250px; margin:0 auto}
+  .layout{display:grid; grid-template-columns:1fr 320px; gap:16px}
+  @media (max-width:960px){ .layout{grid-template-columns:1fr} }
 
   .stage{
     background:var(--card); border:1px solid var(--line); border-radius:14px;
@@ -30,7 +30,7 @@
     background:#fff; border-radius:10px; overflow:hidden;
     border:1px solid var(--line);
   }
-  canvas{display:block; max-width:100%; height:auto; touch-action:none; cursor:crosshair;}
+  canvas{display:block; max-width:100%; height:auto; touch-action:none; cursor:pointer;}
 
   .toolbar{
     background:var(--card); border:1px solid var(--line); border-radius:14px;
@@ -70,10 +70,6 @@
   .hint{font-size:.78rem; color:var(--muted); line-height:1.35}
   .legend{display:flex; gap:10px; font-size:.75rem; color:var(--muted); flex-wrap:wrap}
   .dot{width:10px; height:10px; border-radius:50%; display:inline-block; margin-right:4px}
-  .spinner{
-    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
-    background:#fff; color:var(--muted); font-size:.9rem;
-  }
 
   .half-card{
     background:var(--warn-bg);
@@ -103,7 +99,6 @@
   }
   .half-card .hint{color:#92400e}
 
-  /* ---- DESPLEGABLE (ROLLUP) ---- */
   details.rollup{
     border:1px solid var(--line);
     border-radius:10px;
@@ -137,27 +132,57 @@
     flex-direction:column;
     gap:12px;
   }
+
+  /* Generador */
+  .gen-grid{
+    display:grid;
+    grid-template-columns:repeat(5, 1fr);
+    gap:4px;
+    margin-top:4px;
+  }
+  .gen-cell{
+    aspect-ratio:1;
+    border:1px solid var(--line);
+    border-radius:4px;
+    background:#fff;
+    cursor:pointer;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-size:.65rem;
+    color:var(--muted);
+    user-select:none;
+  }
+  .gen-cell:hover{background:#f3f4f6}
+  .gen-cell.Blau{background:#0000FF; color:#fff}
+  .gen-cell.Vermell{background:#FF0000; color:#fff}
+  .gen-cell.Verd{background:#00CC00; color:#fff}
+  .gen-cell.mirror{opacity:.35; pointer-events:none}
+
+  .file-row{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+  .file-row input[type=file]{
+    font-size:.8rem; flex:1; min-width:0;
+  }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>🪞 Simetries — eix VERTICAL (mirall esquerra ↔ dreta)</h1>
-  <div class="sub">La meitat acolorida és el model. Pinta l'altra meitat <strong>reflectida respecte de la línia VERTICAL del mig</strong>.</div>
+  <h1>🪞 Simetries — generador + validació per cel·les</h1>
+  <div class="sub">La meitat esquerra és el model. Pinta la meitat <strong>dreta</strong> reflectint cada cel·la respecte de l'eix vertical central.</div>
 
   <div class="layout">
     <div class="stage">
       <div class="nav" style="margin-bottom:10px">
         <button id="prev">← Anterior</button>
-        <span class="counter"><span id="idx">1</span> / <span id="total">10</span></span>
+        <span class="counter"><span id="idx">1</span> / <span id="total">1</span></span>
         <button id="next">Següent →</button>
       </div>
       <div class="canvas-holder" id="holder">
         <canvas id="cv"></canvas>
-        <div class="spinner" id="spin">Carregant imatge…</div>
       </div>
       <div class="legend" style="margin-top:10px">
-        <span><i class="dot" style="background:#f59e0b"></i>Zona acolorida (model)</span>
-        <span><i class="dot" style="background:#e5e7eb"></i>Zona per pintar</span>
+        <span><i class="dot" style="background:#f59e0b"></i>Zona acolorida (model, esquerra)</span>
+        <span><i class="dot" style="background:#e5e7eb"></i>Zona per pintar (dreta)</span>
         <span><i class="dot" style="background:#2563eb"></i>Traç / ompliment</span>
       </div>
     </div>
@@ -180,10 +205,9 @@
         <div class="hint" id="halfHint">Pintant la meitat <strong>dreta</strong>. Prem el botó per canviar a la meitat <strong>esquerra</strong>.</div>
       </div>
 
-      <!-- EINES: només Omple i Goma -->
       <div class="group">
-        <label>Eines</label>
-        <button id="bucketBtn" class="tool active" title="Omple la regió tancada (pot amb gota)">
+        <label>Eina</label>
+        <button id="bucketBtn" class="tool active" title="Omple la cel·la clicada">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M3.5 10.5 L10.5 3.5 L16.5 9.5 L9.5 16.5 Z"/>
             <path d="M16.5 9.5 C18.5 11 20 12.5 20 15 A2.5 2.5 0 0 1 15 15 C15 12.5 16.5 11 16.5 9.5 Z" fill="currentColor" fill-opacity="0.15"/>
@@ -192,7 +216,7 @@
           </svg>
           Omple
         </button>
-        <button id="eraserBtn" class="tool" title="Esborra la regió tancada (com el pot, però esborrant)">
+        <button id="eraserBtn" class="tool" title="Esborra la cel·la clicada">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M20 20H7L3 16a2 2 0 0 1 0-2.83l9.17-9.17a2 2 0 0 1 2.83 0L21 10a2 2 0 0 1 0 2.83L13 21"/>
             <path d="M6 10l7 7"/>
@@ -201,7 +225,6 @@
         </button>
       </div>
 
-      <!-- COLORS -->
       <div class="group">
         <label>Colors</label>
         <button class="swatch active" data-color="#0000FF" style="background:#0000FF" title="Blau"></button>
@@ -209,238 +232,427 @@
         <button class="swatch" data-color="#00CC00" style="background:#00CC00" title="Verd"></button>
       </div>
 
-      <!-- ACCIONS -->
       <div class="group">
         <label>Accions</label>
         <button id="undoBtn">↶ Desfer</button>
         <button id="clearBtn">🗑️ Esborrar tot</button>
       </div>
 
-      <!-- CONFIGURACIÓ EN ROLLUP -->
-      <details class="rollup">
-        <summary>⚙️ Configuració</summary>
+      <!-- GENERADOR DE LÀMINES -->
+      <details class="rollup" open>
+        <summary>✨ Generador de làmines</summary>
         <div class="rollup-body">
-
           <div class="group">
-            <label>Tolerància d'ompliment / goma: <span id="tolVal">28</span></label>
-            <input type="range" id="tol" min="0" max="120" value="28">
-            <div class="hint">Més alt = omple (o esborra) zones amb colors semblants.</div>
+            <label>Cel·les de la meitat model (clica per canviar el color)</label>
+            <div class="gen-grid" id="genGrid"></div>
+            <div class="hint">La meitat dreta es genera automàticament com a reflex de l'esquerra. Les cel·les reflectides es mostren translúcides.</div>
           </div>
-
           <div class="group">
-            <label>Mode mirall (opcional)</label>
-            <button id="mirrorBtn" style="width:100%">🔁 Mirall: OFF</button>
-            <div class="hint">Quan és ON, el que pintes a la meitat de l'alumne també es dibuixa reflectit a l'altra meitat.</div>
+            <button id="genRandomBtn" style="width:100%">🎲 Generar làmima aleatòria</button>
+            <button id="genSaveBtn" style="width:100%">💾 Desar làmines (JSON)</button>
+            <div class="file-row">
+              <input type="file" id="genLoadInput" accept=".json,application/json">
+              <button id="genLoadBtn">📂 Carregar</button>
+            </div>
           </div>
-
-          <div class="group">
-            <label>Ajust del mirall (desplaçament): <span id="offVal">0</span> px</label>
-            <input type="range" id="mirrorOffset" min="-20" max="20" step="1" value="0">
-            <button id="resetOffBtn" style="width:100%">↺ Reiniciar a 0</button>
-            <div class="hint">Mou el lliscador fins que el reflex caigui exactament sobre la línia magenta. El valor es desa per làmima.</div>
-          </div>
-
         </div>
       </details>
 
-      <!-- COMPROVACIÓ -->
       <div class="group">
         <label>Comprovació</label>
         <button id="checkBtn" class="ok">✓ Comprova la simetria</button>
         <div class="result" id="result">Encara no has comprovat res.</div>
       </div>
 
-      <!-- DESAR -->
       <div class="group">
         <label>Desar</label>
         <button id="saveBtn" class="primary">💾 Descarregar PNG</button>
       </div>
+
+      <!-- CONFIGURACIÓ -->
+      <details class="rollup">
+        <summary>⚙️ Configuració</summary>
+        <div class="rollup-body">
+          <div class="group">
+            <label>Mode mirall (opcional)</label>
+            <button id="mirrorBtn" style="width:100%">🔁 Mirall: OFF</button>
+            <div class="hint">Quan és ON, en clicar una cel·la de la meitat de l'alumne també es pinta la cel·la reflectida de l'altra meitat.</div>
+          </div>
+        </div>
+      </details>
+
     </aside>
   </div>
 </div>
 
 <script>
 (() => {
-  const URLS = Array.from({length:10}, (_,i) => `https://jpainous.github.io/simetries/simetries1_${i}.png`);
-
   const cv = document.getElementById('cv');
-  const ctx = cv.getContext('2d', {willReadFrequently:true});
-  const spin = document.getElementById('spin');
+  const ctx = cv.getContext('2d');
   const idxEl = document.getElementById('idx');
   const totalEl = document.getElementById('total');
   const resultEl = document.getElementById('result');
   const halfLabelEl = document.getElementById('halfLabel');
   const halfHintEl = document.getElementById('halfHint');
-  const mirrorOffsetInput = document.getElementById('mirrorOffset');
-  const offValEl = document.getElementById('offVal');
+  const genGrid = document.getElementById('genGrid');
 
-  totalEl.textContent = URLS.length;
+  // ---------- Estat del tauler ----------
+  // Tauler N x N cel·les, cada cel·la és un triangle (N=5 -> 25 triangles per meitat)
+  const N = 5;
+  const TOTAL_CELLS = N * N;           // triangles per meitat
+  const COLS = N * 2;                  // columnes totals (esq + dre)
+  // Mapa de cel·les: index = col * N + row (col 0..N-1 esquerra, N..2N-1 dreta)
+  // Cada cel·la és un triangle: 0..3 (dalt, dreta, baix, esquerra) dins de la cel·la base
+  // Per simplicitat: cada casella de la graella NxN és un quadrat dividit en 4 triangles.
+  // Les cel·les es numeren per (col, row, sub) on sub 0..3.
 
-  let img = new Image();
-  let current = 0;
-  let W = 0, H = 0, mid = 0;
-
-  const layer = document.createElement('canvas');
-  const lctx = layer.getContext('2d', {willReadFrequently:true});
-
-  // Només bucket i eraser (el pinzell s'ha tret)
-  let tool = 'bucket';       // 'bucket' | 'eraser'
+  const SUBS = ['top','right','bottom','left'];
+  // Guardem: modelCells[col][row][sub] = 'Blau'|'Vermell'|'Verd'|null
+  let modelCells = [];
+  let studentCells = [];
+  let studentHalf = 'right';  // 'left' o 'right'
   let color = '#0000FF';
-  let size = 14;             // (no s'usa, però es manté per si de cas)
-  let tol = 28;
+  let tool = 'bucket';        // 'bucket' | 'eraser'
   let mirror = false;
-  let mirrorOffset = 0;
-  let drawing = false;
-  let last = null;
   const history = [];
 
-  // ---------- Colors de referència ----------
+  // Colors de referència per validar per tonalitat
   const REFS = [
-    {name:'Blau',    h:240},
-    {name:'Vermell', h:0},
-    {name:'Verd',    h:120}
+    {name:'Blau',    h:240, hex:'#0000FF'},
+    {name:'Vermell', h:0,   hex:'#FF0000'},
+    {name:'Verd',    h:120, hex:'#00CC00'}
   ];
 
-  function rgbToHsl(r, g, b){
-    r /= 255; g /= 255; b /= 255;
-    const max = Math.max(r,g,b), min = Math.min(r,g,b);
-    let h = 0, s = 0, l = (max + min) / 2;
-    if (max !== min){
-      const d = max - min;
-      s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-      switch (max){
-        case r: h = (g - b) / d + (g < b ? 6 : 0); break;
-        case g: h = (b - r) / d + 2; break;
-        case b: h = (r - g) / d + 4; break;
-      }
-      h *= 60;
+  function hexToHue(hex){
+    const r = parseInt(hex.slice(1,3),16), g = parseInt(hex.slice(3,5),16), b = parseInt(hex.slice(5,7),16);
+    const mx = Math.max(r,g,b), mn = Math.min(r,g,b);
+    if (mx === mn) return 0;
+    let h;
+    const d = mx - mn;
+    switch(mx){
+      case r: h = ((g-b)/d) % 6; break;
+      case g: h = (b-r)/d + 2; break;
+      default: h = (r-g)/d + 4;
     }
-    return {h, s, l};
+    h *= 60;
+    if (h < 0) h += 360;
+    return h;
   }
 
-  function classifyPixel(r, g, b, a){
-    if (a < 20) return null;
-    const hsl = rgbToHsl(r, g, b);
-    const max = Math.max(r,g,b), min = Math.min(r,g,b);
-    const sat = max - min;
-
-    // Fons crema/groc
-    if (hsl.h >= 35 && hsl.h <= 85 && hsl.l > 0.55 && sat > 20 && sat < 160){
-      return 'Fons';
-    }
-    // Grisos/línies/blancs
-    if (sat < 50) return null;
-
-    let best = 0, bestDiff = 999;
-    for (let i = 0; i < REFS.length; i++){
-      let d = Math.abs(hsl.h - REFS[i].h) % 360;
+  function colorNameFromHex(hex){
+    const h = hexToHue(hex);
+    let best = null, bestDiff = 999;
+    for (const ref of REFS){
+      let d = Math.abs(h - ref.h) % 360;
       if (d > 180) d = 360 - d;
-      if (d < bestDiff){ bestDiff = d; best = i; }
+      if (d < bestDiff){ bestDiff = d; best = ref.name; }
     }
-    if (bestDiff > 60) return null;
-    return REFS[best].name;
+    return best;
   }
 
-  // ---------- Càrrega ----------
-  function loadImage(i){
-    current = i;
-    idxEl.textContent = i + 1;
-    spin.style.display = 'flex';
-    spin.textContent = 'Carregant imatge…';
-    history.length = 0;
-    resultEl.className = 'result';
-    resultEl.textContent = 'Encara no has comprovat res.';
-
-    img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      W = img.naturalWidth;
-      H = img.naturalHeight;
-      const maxW = 1400;
-      if (W > maxW){
-        const s = maxW / W;
-        W = Math.round(W * s); H = Math.round(H * s);
+  // ---------- Inicialització del model ----------
+  function emptyBoard(){
+    const b = [];
+    for (let c = 0; c < COLS; c++){
+      const col = [];
+      for (let r = 0; r < N; r++){
+        col.push([null, null, null, null]);
       }
-      mid = Math.floor(W / 2);
+      b.push(col);
+    }
+    return b;
+  }
 
-      cv.width = W; cv.height = H;
-      layer.width = W; layer.height = H;
-      lctx.clearRect(0, 0, W, H);
-
-      spin.style.display = 'none';
-
-      // Per defecte: meitat DRETA
-      studentHalf = 'right';
-      updateHalfUI();
-
-      // Recuperar l'ajust de desplaçament desat per a aquesta làmima
-      try {
-        const saved = localStorage.getItem('simetria_offset_' + current);
-        if (saved !== null){
-          mirrorOffset = parseInt(saved, 10) || 0;
-        } else {
-          mirrorOffset = 0;
+  function randomBoard(){
+    const b = emptyBoard();
+    // Omplim la meitat esquerra (columnes 0..N-1) amb colors aleatoris
+    for (let c = 0; c < N; c++){
+      for (let r = 0; r < N; r++){
+        for (let s = 0; s < 4; s++){
+          if (Math.random() < 0.45){
+            const col = REFS[Math.floor(Math.random()*REFS.length)].name;
+            b[c][r][s] = col;
+          }
         }
-      } catch(e){
-        mirrorOffset = 0;
       }
-      mirrorOffsetInput.value = mirrorOffset;
-      offValEl.textContent = mirrorOffset;
-
-      redraw();
-      pushHistory();
-    };
-    img.onerror = () => {
-      spin.textContent = 'No s\'ha pogut carregar la imatge. Comprova la URL o la connexió.';
-    };
-    img.src = URLS[i];
+    }
+    return b;
   }
 
-  function redraw(){
-    ctx.clearRect(0, 0, W, H);
-    if (img.complete && img.naturalWidth) ctx.drawImage(img, 0, 0, W, H);
-    ctx.drawImage(layer, 0, 0);
+  // Genera el reflex de la meitat esquerra a la dreta
+  function mirrorBoard(model){
+    const b = emptyBoard();
+    for (let c = 0; c < N; c++){
+      for (let r = 0; r < N; r++){
+        for (let s = 0; s < 4; s++){
+          b[c][r][s] = model[c][r][s];
+          // Reflectit: columna N + (N-1-c), sub canviat (top->top, right->left, bottom->bottom, left->right)
+          const mc = N + (N - 1 - c);
+          const ms = (s === 1) ? 3 : (s === 3) ? 1 : s;
+          b[mc][r][ms] = model[c][r][s];
+        }
+      }
+    }
+    return b;
+  }
 
-    ctx.save();
-    ctx.strokeStyle = 'rgba(37,99,235,.55)';
-    ctx.lineWidth = Math.max(1, W/700);
-    ctx.setLineDash([H/60, H/90]);
+  function initBoard(){
+    // Genera model a l'esquerra i reflex a la dreta
+    const left = emptyBoard();
+    for (let c = 0; c < N; c++){
+      for (let r = 0; r < N; r++){
+        for (let s = 0; s < 4; s++){
+          if (Math.random() < 0.45){
+            left[c][r][s] = REFS[Math.floor(Math.random()*REFS.length)].name;
+          }
+        }
+      }
+    }
+    modelCells = mirrorBoard(left);  // el model es veu a les dues meitats (esquerra i dreta)
+    studentCells = emptyBoard();
+    // Però l'alumne només pinta una meitat. La meitat "model" serà la contrària.
+    // Simplificació: el model és la meitat esquerra (columnes 0..N-1) i l'alumne la dreta (N..2N-1).
+    // A studentHalf = 'right', el model és l'esquerra.
+    // El que guardem a modelCells són les cel·les de l'esquerra que cal copiar.
+    // Mirem: inicialment posem a modelCells la meitat esquerra, i studentCells la dreta buida.
+    // Però per simplicitat, guardarem el model com una matriu de la meitat esquerra (N columnes)
+    // i generarem el reflex quan calgui.
+    modelCells = left;
+    studentCells = emptyBoard();
+    updateGenGrid();
+    draw();
+  }
+
+  // ---------- Dibuix del tauler ----------
+  const canvasSize = 800;
+  const cellSize = canvasSize / COLS;   // cada cel·la és un triangle dins d'un quadrat de cellSize
+  const halfWidth = cellSize * N;
+
+  cv.width = canvasSize;
+  cv.height = canvasSize;
+
+  function subToTriangle(cx, cy, sub){
+    // Retorna els 3 vèrtexs del triangle dins del quadrat (cx, cy, size)
+    const s = cellSize;
+    const x0 = cx, y0 = cy, x1 = cx + s, y1 = cy + s;
+    switch(sub){
+      case 0: return [[x0,y0],[x1,y0],[x0,y1]]; // top (esquerra)
+      case 1: return [[x1,y0],[x1,y1],[x0,y1]]; // right (dreta)
+      case 2: return [[x0,y1],[x1,y1],[x1,y0]]; // bottom
+      case 3: return [[x0,y0],[x1,y0],[x1,y1]]; // left
+    }
+  }
+
+  function fillTriangle(tri, fill){
     ctx.beginPath();
-    ctx.moveTo(mid, 0);
-    ctx.lineTo(mid, H);
+    ctx.moveTo(tri[0][0], tri[0][1]);
+    ctx.lineTo(tri[1][0], tri[1][1]);
+    ctx.lineTo(tri[2][0], tri[2][1]);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.strokeStyle = '#222';
+    ctx.lineWidth = 1.5;
     ctx.stroke();
-    ctx.restore();
   }
 
-  function pushHistory(){
-    try{
-      history.push(layer.toDataURL('image/png'));
-      if (history.length > 25) history.shift();
-    }catch(e){}
+  function draw(){
+    ctx.clearRect(0, 0, canvasSize, canvasSize);
+    // Fons crema
+    ctx.fillStyle = '#f5f4c8';
+    ctx.fillRect(0, 0, canvasSize, canvasSize);
+
+    // Dibuixem les cel·les de la meitat model (esquerra) i les de l'alumne (dreta)
+    for (let c = 0; c < N; c++){
+      for (let r = 0; r < N; r++){
+        for (let s = 0; s < 4; s++){
+          const val = modelCells[c][r][s];
+          if (val){
+            const ref = REFS.find(x => x.name === val);
+            const tri = subToTriangle(c*cellSize, r*cellSize, s);
+            fillTriangle(tri, ref ? ref.hex : '#ccc');
+          }
+        }
+      }
+    }
+
+    // Meitat dreta (alumne)
+    for (let c = N; c < COLS; c++){
+      for (let r = 0; r < N; r++){
+        for (let s = 0; s < 4; s++){
+          const val = studentCells[c][r][s];
+          if (val){
+            const ref = REFS.find(x => x.name === val);
+            const tri = subToTriangle(c*cellSize, r*cellSize, s);
+            fillTriangle(tri, ref ? ref.hex : '#ccc');
+          }
+        }
+      }
+    }
+
+    // Línies de la graella (no pintades)
+    ctx.strokeStyle = '#222';
+    ctx.lineWidth = 1.5;
+    for (let c = 0; c <= COLS; c++){
+      ctx.beginPath();
+      ctx.moveTo(c*cellSize, 0);
+      ctx.lineTo(c*cellSize, canvasSize);
+      ctx.stroke();
+    }
+    for (let r = 0; r <= N; r++){
+      ctx.beginPath();
+      ctx.moveTo(0, r*cellSize);
+      ctx.lineTo(canvasSize, r*cellSize);
+      ctx.stroke();
+    }
+
+    // Línia magenta central
+    ctx.strokeStyle = '#ff00cc';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(halfWidth, 0);
+    ctx.lineTo(halfWidth, canvasSize);
+    ctx.stroke();
   }
 
-  function restore(dataUrl){
-    const im = new Image();
-    im.onload = () => {
-      lctx.clearRect(0, 0, W, H);
-      lctx.drawImage(im, 0, 0, W, H);
-      redraw();
-    };
-    im.src = dataUrl;
+  // ---------- Interacció: clic a una cel·la ----------
+  function cellFromPoint(x, y){
+    const c = Math.floor(x / cellSize);
+    const r = Math.floor(y / cellSize);
+    if (c < 0 || c >= COLS || r < 0 || r >= N) return null;
+    // Determina el sub-triangle segons la posició dins la cel·la
+    const lx = x - c*cellSize;
+    const ly = y - r*cellSize;
+    const s = cellSize;
+    // Diagonal principal: de (0,0) a (s,s)
+    // Diagonal secundària: de (s,0) a (0,s)
+    // Si ly < lx i ly < s - lx -> top
+    // Si lx > ly i lx > s - ly -> right
+    // Si ly > lx i ly > s - lx -> bottom
+    // Si lx < ly i lx < s - ly -> left
+    let sub = 0;
+    if (ly < lx && ly < s - lx) sub = 0;      // top
+    else if (lx > ly && lx > s - ly) sub = 1; // right
+    else if (ly > lx && ly > s - lx) sub = 2; // bottom
+    else sub = 3;                             // left
+    return {c, r, s: sub};
   }
 
-  function pos(e){
+  function inStudentHalf(c){
+    if (studentHalf === 'left') return c < N;
+    return c >= N;
+  }
+
+  function mirrorCell(c, r, sub){
+    // Reflexió horitzontal respecte de l'eix central (columna N)
+    const mc = COLS - 1 - c;
+    const ms = (sub === 1) ? 3 : (sub === 3) ? 1 : sub;
+    return {c: mc, r, s: ms};
+  }
+
+  function applyAt(x, y){
+    const cell = cellFromPoint(x, y);
+    if (!cell) return;
+    if (!inStudentHalf(cell.c)) return;
+
+    const colorName = colorNameFromHex(color);
+    const board = studentCells;
+
+    if (tool === 'eraser'){
+      board[cell.c][cell.r][cell.s] = null;
+    } else {
+      board[cell.c][cell.r][cell.s] = colorName;
+    }
+
+    if (mirror){
+      const m = mirrorCell(cell.c, cell.r, cell.s);
+      if (inStudentHalf(m.c)) return; // no hauria de passar
+      if (tool === 'eraser'){
+        studentCells[m.c][m.r][m.s] = null;
+      } else {
+        studentCells[m.c][m.r][m.s] = colorName;
+      }
+    }
+    draw();
+  }
+
+  cv.addEventListener('click', (e) => {
     const r = cv.getBoundingClientRect();
-    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-    return {
-      x: (clientX - r.left) * (cv.width / r.width),
-      y: (clientY - r.top) * (cv.height / r.height)
-    };
+    const x = (e.clientX - r.left) * (cv.width / r.width);
+    const y = (e.clientY - r.top) * (cv.height / r.height);
+    // Guardem estat abans d'aplicar
+    history.push(JSON.stringify(studentCells));
+    if (history.length > 25) history.shift();
+    applyAt(x, y);
+  });
+
+  // ---------- Generador de graella ----------
+  function updateGenGrid(){
+    genGrid.innerHTML = '';
+    for (let r = 0; r < N; r++){
+      for (let c = 0; c < N; c++){
+        const cell = document.createElement('div');
+        cell.className = 'gen-cell';
+        const val = modelCells[c][r][0]; // simplificació: mostrem el color del triangle "top"
+        if (val) cell.classList.add(val);
+        cell.textContent = val ? val[0] : '';
+        cell.title = `(${c},${r})`;
+        cell.onclick = () => {
+          // Cicle: buit -> Blau -> Vermell -> Verd -> buit
+          const order = [null, 'Blau', 'Vermell', 'Verd'];
+          const idx = order.indexOf(modelCells[c][r][0]);
+          const next = order[(idx + 1) % order.length];
+          modelCells[c][r][0] = next;
+          modelCells[c][r][1] = next;
+          modelCells[c][r][2] = next;
+          modelCells[c][r][3] = next;
+          updateGenGrid();
+          draw();
+        };
+        genGrid.appendChild(cell);
+      }
+    }
   }
 
-  // ---------- Meitat de l'alumne ----------
-  let studentHalf = 'right';
+  document.getElementById('genRandomBtn').onclick = () => {
+    initBoard();
+  };
+
+  document.getElementById('genSaveBtn').onclick = () => {
+    const data = {N, modelCells};
+    const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'simetria.json';
+    a.click();
+  };
+
+  document.getElementById('genLoadInput').onchange = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const data = JSON.parse(reader.result);
+        if (data && data.modelCells){
+          modelCells = data.modelCells;
+          studentCells = emptyBoard();
+          updateGenGrid();
+          draw();
+        }
+      } catch(err){
+        alert('Fitxer no vàlid.');
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  // ---------- Canvi de meitat ----------
+  document.getElementById('swapHalfBtn').onclick = () => {
+    studentHalf = (studentHalf === 'left') ? 'right' : 'left';
+    updateHalfUI();
+    draw();
+  };
 
   function updateHalfUI(){
     if (halfLabelEl){
@@ -453,329 +665,35 @@
     }
   }
 
-  function inStudentHalf(x){
-    if (studentHalf === 'left') return x < mid;
-    return x >= mid;
-  }
+  // ---------- Eines ----------
+  document.getElementById('bucketBtn').onclick = () => {
+    tool = 'bucket'; updateToolUI();
+  };
+  document.getElementById('eraserBtn').onclick = () => {
+    tool = 'eraser'; updateToolUI();
+  };
+  document.querySelectorAll('.swatch').forEach(sw => {
+    sw.onclick = () => { color = sw.dataset.color; tool = 'bucket'; updateToolUI(); };
+  });
 
-  function reflectX(x){
-    return 2 * mid - x + mirrorOffset;
-  }
-
-  // ---------- OMPLIMENT / ESBORRAT ----------
-  function floodRegion(px, py, mode){
-    px = Math.round(px); py = Math.round(py);
-    if (px < 0 || py < 0 || px >= W || py >= H) return;
-    if (!inStudentHalf(px)) return;
-
-    const comp = document.createElement('canvas');
-    comp.width = W; comp.height = H;
-    const cctx = comp.getContext('2d', {willReadFrequently:true});
-    if (img.complete && img.naturalWidth) cctx.drawImage(img, 0, 0, W, H);
-    cctx.drawImage(layer, 0, 0);
-    const imgData = cctx.getImageData(0, 0, W, H);
-    const data = imgData.data;
-
-    const si = (py * W + px) * 4;
-    const sr = data[si], sg = data[si+1], sb = data[si+2], sa = data[si+3];
-
-    const tr = parseInt(color.slice(1,3), 16);
-    const tg = parseInt(color.slice(3,5), 16);
-    const tb = parseInt(color.slice(5,7), 16);
-
-    function match(i){
-      const r = data[i], g = data[i+1], b = data[i+2], a = data[i+3];
-      const dr = Math.abs(r - sr), dg = Math.abs(g - sg), db = Math.abs(b - sb), da = Math.abs(a - sa);
-      return (dr <= tol && dg <= tol && db <= tol && da <= tol);
-    }
-
-    const visited = new Uint8Array(W * H);
-    const stack = [py * W + px];
-    visited[py * W + px] = 1;
-
-    const leftLimit  = (studentHalf === 'left') ? 0 : mid;
-    const rightLimit = (studentHalf === 'left') ? mid : W;
-
-    while (stack.length){
-      const p = stack.pop();
-      const x = p % W;
-      const y = (p - x) / W;
-      if (x < leftLimit || x >= rightLimit) continue;
-
-      const i = p * 4;
-      if (mode === 'fill'){
-        data[i]   = tr;
-        data[i+1] = tg;
-        data[i+2] = tb;
-        data[i+3] = 255;
-      } else {
-        data[i] = data[i+1] = data[i+2] = data[i+3] = 0;
-      }
-
-      const neighbors = [];
-      if (x > 0)      neighbors.push(p - 1);
-      if (x < W - 1)  neighbors.push(p + 1);
-      if (y > 0)      neighbors.push(p - W);
-      if (y < H - 1)  neighbors.push(p + W);
-
-      for (const n of neighbors){
-        if (visited[n]) continue;
-        const nx = n % W;
-        if (nx < leftLimit || nx >= rightLimit) continue;
-        const ni = n * 4;
-        if (match(ni)){
-          visited[n] = 1;
-          stack.push(n);
-        }
-      }
-    }
-
-    const layerData = lctx.getImageData(0, 0, W, H);
-    const ld = layerData.data;
-
-    for (let p = 0; p < W * H; p++){
-      if (!visited[p]) continue;
-      const i = p * 4;
-      if (mode === 'fill'){
-        ld[i]   = tr;
-        ld[i+1] = tg;
-        ld[i+2] = tb;
-        ld[i+3] = 255;
-      } else {
-        ld[i] = ld[i+1] = ld[i+2] = ld[i+3] = 0;
-      }
-    }
-    lctx.putImageData(layerData, 0, 0);
-
-    if (mirror){
-      const layerData2 = lctx.getImageData(0, 0, W, H);
-      const ld2 = layerData2.data;
-      for (let p = 0; p < W * H; p++){
-        if (!visited[p]) continue;
-        const x = p % W;
-        const y = (p - x) / W;
-        const rx = Math.round(reflectX(x));
-        if (rx < 0 || rx >= W) continue;
-        const ri = (y * W + rx) * 4;
-        if (mode === 'fill'){
-          ld2[ri]   = tr;
-          ld2[ri+1] = tg;
-          ld2[ri+2] = tb;
-          ld2[ri+3] = 255;
-        } else {
-          ld2[ri] = ld2[ri+1] = ld2[ri+2] = ld2[ri+3] = 0;
-        }
-      }
-      lctx.putImageData(layerData2, 0, 0);
-    }
-
-    redraw();
-    pushHistory();
-  }
-
-  function onDown(e){
-    e.preventDefault();
-    const p = pos(e);
-    if (!inStudentHalf(p.x)) return;
-    if (tool === 'bucket'){ floodRegion(p.x, p.y, 'fill'); return; }
-    if (tool === 'eraser'){ floodRegion(p.x, p.y, 'erase'); return; }
-  }
-
-  // Ja no hi ha pinzell, però mantenim els listeners per si de cas
-  function onMove(e){ /* res */ }
-  function onUp(){ /* res */ }
-
-  // ---------- COMPROVACIÓ MILLORADA ----------
-  // Estratègia:
-  // 1) Escalem a ~400 px.
-  // 2) Pintem el model reflectit en un canvas "esperat".
-  // 3) Pintem el que ha fet l'alumne en un canvas "alumne".
-  // 4) Per a cada píxel, mirem si l'alumne (amb un petit filtre de
-  //    morfologia: dilatació 5x5) cobreix el píxel esperat.
-  // 5) La forma = cobertura del model per part de l'alumne.
-  function checkSymmetry(){
-    if (!img.complete || !img.naturalWidth){
-      resultEl.className = 'result bad';
-      resultEl.textContent = 'La imatge encara no ha carregat.';
-      return;
-    }
-    try{
-      const sw = Math.min(W, 400);
-      const sh = Math.round(H * (sw / W));
-      const m = Math.floor(sw / 2);
-      const dilateR = Math.max(3, Math.round(sw / 80)); // ~5 px a 400 px
-
-      const baseC = document.createElement('canvas');
-      baseC.width = sw; baseC.height = sh;
-      const bctx = baseC.getContext('2d', {willReadFrequently:true});
-      bctx.drawImage(img, 0, 0, sw, sh);
-      const base = bctx.getImageData(0, 0, sw, sh).data;
-
-      const layC = document.createElement('canvas');
-      layC.width = sw; layC.height = sh;
-      const lx = layC.getContext('2d', {willReadFrequently:true});
-      lx.drawImage(layer, 0, 0, sw, sh);
-      const lay = lx.getImageData(0, 0, sw, sh).data;
-
-      // Mapes de categoria (0=res, 1=Blau, 2=Vermell, 3=Verd)
-      const modelMap = new Uint8Array(sw * sh);
-      const studentMap = new Uint8Array(sw * sh);
-      const catToNum = {'Blau':1, 'Vermell':2, 'Verd':3};
-
-      for (let y = 0; y < sh; y++){
-        for (let x = 0; x < sw; x++){
-          const isStudent = (studentHalf === 'left') ? (x < m) : (x >= m);
-          if (!isStudent) continue;
-
-          // Model reflectit (llegim el píxel reflectit de la meitat model)
-          const rx = (studentHalf === 'left') ? (x + m) : (x - m);
-          if (rx >= 0 && rx < sw){
-            const bi = (y * sw + rx) * 4;
-            const mc = classifyPixel(base[bi], base[bi+1], base[bi+2], base[bi+3]);
-            if (mc && mc !== 'Fons') modelMap[y * sw + x] = catToNum[mc] || 0;
-          }
-          // Pintura de l'alumne (llegim el pixel directe de la capa)
-          const li = (y * sw + x) * 4;
-          const sc = classifyPixel(lay[li], lay[li+1], lay[li+2], lay[li+3]);
-          if (sc && sc !== 'Fons') studentMap[y * sw + x] = catToNum[sc] || 0;
-        }
-      }
-
-      // Dilatació: retorna la categoria dominant en un radi dilateR
-      function dilateLookup(map, x, y, r){
-        const counts = [0,0,0,0];
-        for (let dy = -r; dy <= r; dy++){
-          for (let dx = -r; dx <= r; dx++){
-            const xx = x + dx, yy = y + dy;
-            if (xx < 0 || yy < 0 || xx >= sw || yy >= sh) continue;
-            const v = map[yy * sw + xx];
-            if (v) counts[v]++;
-          }
-        }
-        // Retorna la categoria més freqüent
-        let best = 0, bestC = 0;
-        for (let k = 1; k < 4; k++){
-          if (counts[k] > bestC){ bestC = counts[k]; best = k; }
-        }
-        return best;
-      }
-
-      let modelPaintPixels = 0;
-      let studentPaintOnModel = 0;
-      let studentPaintOutside = 0;
-      let colorTotal = 0, colorOk = 0;
-
-      const modelCounts = {'Blau':0, 'Vermell':0, 'Verd':0};
-      const studCounts  = {'Blau':0, 'Vermell':0, 'Verd':0};
-      const numToCat = {1:'Blau', 2:'Vermell', 3:'Verd'};
-
-      for (let y = 0; y < sh; y++){
-        for (let x = 0; x < sw; x++){
-          const isStudent = (studentHalf === 'left') ? (x < m) : (x >= m);
-          if (!isStudent) continue;
-
-          const mV = modelMap[y * sw + x];
-          const sDirectV = studentMap[y * sw + x];
-          const sDilatedV = sDirectV || dilateLookup(studentMap, x, y, dilateR);
-
-          if (mV){
-            modelPaintPixels++;
-            modelCounts[numToCat[mV]]++;
-            if (sDilatedV){
-              studentPaintOnModel++;
-              colorTotal++;
-              const chosen = sDirectV || sDilatedV;
-              studCounts[numToCat[chosen]]++;
-              if (chosen === mV) colorOk++;
-            }
-          } else {
-            if (sDirectV) studentPaintOutside++;
-          }
-        }
-      }
-
-      if (modelPaintPixels === 0){
-        resultEl.className = 'result mid';
-        resultEl.textContent = 'No s\'ha detectat pintura al model. Comprova la imatge.';
-        return;
-      }
-
-      const totalStudentPainted = studCounts['Blau'] + studCounts['Vermell'] + studCounts['Verd'];
-      if (totalStudentPainted === 0){
-        resultEl.className = 'result mid';
-        resultEl.innerHTML = `<strong>0%</strong> d'encert.<br>Encara no has pintat res. Pinta la meitat de l'alumne per començar.`;
-        return;
-      }
-
-      const shapeCover = studentPaintOnModel / modelPaintPixels;
-      const outsidePenalty = Math.min(1, studentPaintOutside / modelPaintPixels);
-      const shapeScore = Math.max(0, shapeCover * (1 - outsidePenalty * 0.5));
-      const colorScore = colorTotal > 0 ? colorOk / colorTotal : 0;
-
-      const score = Math.round((shapeScore * 0.7 + colorScore * 0.3) * 100);
-
-      let infoCat = '';
-      const names = ['Blau','Vermell','Verd'];
-      const partsModel = names.filter(n => modelCounts[n] > 0).map(n => `${n}:${modelCounts[n]}`);
-      const partsStud  = names.filter(n => studCounts[n]  > 0).map(n => `${n}:${studCounts[n]}`);
-      infoCat = `<br><small>Model: ${partsModel.join(', ') || '—'} · Teu: ${partsStud.join(', ') || '—'}` +
-                ` · forma ${Math.round(shapeScore*100)}% · color ${Math.round(colorScore*100)}%</small>`;
-
-      let cls = 'bad', msg = '';
-      if (score >= 85){ cls = 'good'; msg = '🎉 Molt bé! Simetria gairebé perfecta.'; }
-      else if (score >= 60){ cls = 'mid'; msg = '👍 Bon treball, però encara es pot ajustar.'; }
-      else { cls = 'bad'; msg = '🔁 Revisa la simetria: recorda que és un mirall respecte de l\'eix VERTICAL del mig.'; }
-
-      resultEl.className = 'result ' + cls;
-      resultEl.innerHTML = `<strong>${score}%</strong> d'encert.<br>${msg}${infoCat}`;
-    }catch(e){
-      resultEl.className = 'result mid';
-      resultEl.textContent = 'No s\'ha pogut comprovar (CORS). Si publiques les imatges al mateix domini que l\'HTML, funcionarà.';
-    }
-  }
-
-  // ---------- UI ----------
   function updateToolUI(){
     document.getElementById('bucketBtn').classList.toggle('active', tool === 'bucket');
     document.getElementById('eraserBtn').classList.toggle('active', tool === 'eraser');
     document.querySelectorAll('.swatch').forEach(s => s.classList.toggle('active', s.dataset.color === color));
   }
 
-  document.getElementById('bucketBtn').onclick = () => { tool = 'bucket'; updateToolUI(); };
-  document.getElementById('eraserBtn').onclick = () => { tool = 'eraser'; updateToolUI(); };
-
-  document.getElementById('tol').oninput = (e) => {
-    tol = +e.target.value;
-    document.getElementById('tolVal').textContent = tol;
-  };
-
-  document.querySelectorAll('.swatch').forEach(sw => {
-    sw.onclick = () => { color = sw.dataset.color; tool = 'bucket'; updateToolUI(); };
-  });
-
   document.getElementById('undoBtn').onclick = () => {
-    if (history.length > 1){
-      history.pop();
-      restore(history[history.length - 1]);
-    } else {
-      lctx.clearRect(0, 0, W, H);
-      redraw();
+    if (history.length > 0){
+      const prev = history.pop();
+      studentCells = JSON.parse(prev);
+      draw();
     }
   };
 
   document.getElementById('clearBtn').onclick = () => {
-    lctx.clearRect(0, 0, W, H);
-    redraw();
-    pushHistory();
-  };
-
-  document.getElementById('swapHalfBtn').onclick = () => {
-    studentHalf = (studentHalf === 'left') ? 'right' : 'left';
-    updateHalfUI();
-    lctx.clearRect(0, 0, W, H);
-    history.length = 0;
-    pushHistory();
-    redraw();
+    history.push(JSON.stringify(studentCells));
+    studentCells = emptyBoard();
+    draw();
   };
 
   document.getElementById('mirrorBtn').onclick = (e) => {
@@ -784,46 +702,119 @@
     e.target.classList.toggle('active', mirror);
   };
 
-  function applyMirrorOffset(v){
-    mirrorOffset = v;
-    offValEl.textContent = v;
-    try { localStorage.setItem('simetria_offset_' + current, String(v)); } catch(e){}
+  // ---------- COMPROVACIÓ per cel·les ----------
+  function checkSymmetry(){
+    // Per a cada cel·la de la meitat de l'alumne, mirem si ha pintat el
+    // color correcte (el reflex del model).
+    // Si l'alumne és 'right', el model és la meitat esquerra (c 0..N-1).
+    // Si l'alumne és 'left', el model és la meitat dreta (c N..2N-1) i
+    // hem de tenir el model reflectit. Per simplificar, el model sempre
+    // es genera a l'esquerra; si l'alumne és 'left', li demanem el reflex
+    // de la dreta (que és buida) → això no tindria sentit.
+    // Per tant, el model SEMPRE és la meitat esquerra. L'alumne pinta la dreta.
+    // Si l'usuari canvia a 'left', el que farem és canviar el model a la dreta
+    // (reflex de l'esquerra) i l'alumne a l'esquerra.
+
+    // Simplificació: el model és sempre l'esquerra (c 0..N-1).
+    // L'alumne ha de pintar la dreta (c N..2N-1) com a reflex.
+
+    let totalCells = 0;      // cel·les del model que cal copiar
+    let okCells = 0;         // cel·les on l'alumne ha pintat el color correcte
+    let wrongCells = 0;      // cel·les on l'alumne ha pintat un color incorrecte
+    let extraCells = 0;      // cel·les on l'alumne ha pintat però el model no
+
+    const modelHalfCols = [];
+    for (let c = 0; c < N; c++) modelHalfCols.push(c);
+    const studentHalfCols = [];
+    for (let c = N; c < COLS; c++) studentHalfCols.push(c);
+
+    // Si l'alumne és 'left', invertim: el model és la dreta (però la dreta està buida).
+    // Llavors no té sentit. Mantenim el model a l'esquerra i l'alumne a la dreta.
+    // Si l'usuari ha canviat a 'left', li donem la volta al model i alumne.
+    let modelSide = 'left';
+    if (studentHalf === 'left'){
+      modelSide = 'right';
+    }
+
+    // Refem el model com a matriu de la meitat model
+    const mCols = (modelSide === 'left')
+      ? Array.from({length:N}, (_,i) => i)
+      : Array.from({length:N}, (_,i) => N + i);
+    const sCols = (modelSide === 'left')
+      ? Array.from({length:N}, (_,i) => N + i)
+      : Array.from({length:N}, (_,i) => i);
+
+    for (let i = 0; i < N; i++){
+      const mc = mCols[i];
+      const sc = sCols[i];
+      for (let r = 0; r < N; r++){
+        for (let s = 0; s < 4; s++){
+          const modelVal = modelCells[mc][r][s];
+          // Cel·la reflectida a la meitat de l'alumne:
+          const mirrorCol = sCols[N - 1 - i];
+          const mirrorSub = (s === 1) ? 3 : (s === 3) ? 1 : s;
+          const studentVal = studentCells[mirrorCol][r][mirrorSub];
+          if (modelVal){
+            totalCells++;
+            if (studentVal === modelVal){
+              okCells++;
+            } else if (studentVal){
+              wrongCells++;
+            }
+          } else {
+            if (studentVal) extraCells++;
+          }
+        }
+      }
+    }
+
+    if (totalCells === 0){
+      resultEl.className = 'result mid';
+      resultEl.textContent = 'El model no té cap cel·la pintada. Genera una altra làmima.';
+      return;
+    }
+
+    const totalPaintedByStudent = okCells + wrongCells + extraCells;
+    if (totalPaintedByStudent === 0){
+      resultEl.className = 'result mid';
+      resultEl.innerHTML = `<strong>0%</strong> d'encert.<br>Encara no has pintat res. Pinta la meitat de l'alumne per començar.`;
+      return;
+    }
+
+    // Puntuació: ok / (total + extra) * 100
+    const denom = totalCells + extraCells;
+    const score = Math.round((okCells / denom) * 100);
+
+    let cls = 'bad', msg = '';
+    if (score >= 90){ cls = 'good'; msg = '🎉 Molt bé! Simetria gairebé perfecta.'; }
+    else if (score >= 60){ cls = 'mid'; msg = '👍 Bon treball, però encara es pot ajustar.'; }
+    else { cls = 'bad'; msg = '🔁 Revisa la simetria: recorda que és un mirall respecte de l\'eix VERTICAL del mig.'; }
+
+    resultEl.className = 'result ' + cls;
+    resultEl.innerHTML = `<strong>${score}%</strong> d'encert.<br>${msg}` +
+      `<br><small>Cel·les model: ${totalCells} · correctes: ${okCells} · incorrectes: ${wrongCells} · extra: ${extraCells}</small>`;
   }
-
-  mirrorOffsetInput.oninput = (e) => {
-    applyMirrorOffset(+e.target.value);
-  };
-
-  document.getElementById('resetOffBtn').onclick = () => {
-    mirrorOffsetInput.value = 0;
-    applyMirrorOffset(0);
-  };
 
   document.getElementById('checkBtn').onclick = checkSymmetry;
 
+  // ---------- Desar PNG ----------
   document.getElementById('saveBtn').onclick = () => {
-    const out = document.createElement('canvas');
-    out.width = W; out.height = H;
-    const octx = out.getContext('2d');
-    octx.drawImage(img, 0, 0, W, H);
-    octx.drawImage(layer, 0, 0);
     const a = document.createElement('a');
-    a.download = `simetria_${current + 1}.png`;
-    a.href = out.toDataURL('image/png');
+    a.download = 'simetria.png';
+    a.href = cv.toDataURL('image/png');
     a.click();
   };
 
-  document.getElementById('prev').onclick = () => loadImage((current - 1 + URLS.length) % URLS.length);
-  document.getElementById('next').onclick = () => loadImage((current + 1) % URLS.length);
+  // ---------- Navegació (només 1 làmima per ara) ----------
+  totalEl.textContent = '1';
+  idxEl.textContent = '1';
+  document.getElementById('prev').onclick = () => {};
+  document.getElementById('next').onclick = () => {};
 
-  cv.addEventListener('mousedown', onDown);
-  cv.addEventListener('mousemove', onMove);
-  window.addEventListener('mouseup', onUp);
-  cv.addEventListener('touchstart', onDown, {passive:false});
-  cv.addEventListener('touchmove', onMove, {passive:false});
-  window.addEventListener('touchend', onUp);
-
-  loadImage(0);
+  // ---------- Inici ----------
+  // Generem una làmima inicial
+  initBoard();
+  updateHalfUI();
 })();
 </script>
 </body>
