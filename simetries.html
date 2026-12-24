@@ -9,6 +9,7 @@
     --bg:#f4f6fb; --card:#ffffff; --ink:#111827; --muted:#4b5563;
     --accent:#2563eb; --accent2:#16a34a; --line:#e5e7eb;
     --warn:#f59e0b; --warn-bg:#fffbeb; --warn-border:#fbbf24;
+    --copy:#d97706; --copy-bg:#fffbeb; --copy-border:#fbbf24;
   }
   *{box-sizing:border-box}
   body{
@@ -58,8 +59,11 @@
     cursor:pointer;
   }
   .mode-switch button + button{ border-left:1px solid var(--line); }
-  .mode-switch button.active{
+  .mode-switch button#topModeMirror.active{
     background:var(--accent); color:#fff;
+  }
+  .mode-switch button#topModeCopy.active{
+    background:var(--copy); color:#fff;
   }
 
   .toolbar{
@@ -172,6 +176,46 @@
 
   .file-row{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
   .file-row input[type=file]{font-size:.8rem; flex:1; min-width:0;}
+
+  /* ---- MODAL ---- */
+  .modal-backdrop{
+    position:fixed; inset:0; background:rgba(17,24,39,.55);
+    display:none; align-items:center; justify-content:center;
+    z-index:1000; padding:16px;
+  }
+  .modal-backdrop.show{ display:flex; }
+  .modal{
+    background:#fff; border-radius:14px; max-width:560px; width:100%;
+    max-height:90vh; overflow:auto;
+    box-shadow:0 20px 50px rgba(0,0,0,.25);
+    border:1px solid var(--line);
+    display:flex; flex-direction:column;
+  }
+  .modal header{
+    padding:14px 16px; border-bottom:1px solid var(--line);
+    display:flex; align-items:center; justify-content:space-between;
+    font-weight:700; font-size:1rem; color:#111827;
+  }
+  .modal header button{
+    border:none; background:transparent; font-size:1.1rem; cursor:pointer;
+    padding:4px 8px; color:#374151;
+  }
+  .modal header button:hover{background:#f3f4f6; border-radius:6px}
+  .modal .body{ padding:16px; display:flex; flex-direction:column; gap:12px; font-size:.92rem; line-height:1.45; }
+  .modal .body h4{ margin:8px 0 4px; font-size:.95rem; color:#111827; }
+  .modal .body ul{ margin:4px 0 0 18px; padding:0; }
+  .modal .body li{ margin-bottom:4px; }
+  .modal .body .score-big{ font-size:1.6rem; font-weight:800; }
+  .modal .body .good{ color:#16a34a; }
+  .modal .body .mid{ color:#d97706; }
+  .modal .body .bad{ color:#dc2626; }
+  .modal footer{
+    padding:12px 16px; border-top:1px solid var(--line);
+    display:flex; justify-content:flex-end; gap:8px;
+  }
+  .modal footer button{
+    padding:8px 14px; border-radius:9px;
+  }
 </style>
 </head>
 <body>
@@ -196,7 +240,8 @@
         </div>
 
         <button id="topCheckBtn" class="ok">✓ Comprovar</button>
-        <button id="topSavePngBtn" class="primary">💾 PNG</button>
+        <button id="topSavePngBtn" class="primary">💾 PNG sessió</button>
+        <button id="topHelpBtn" title="Ajuda">❓ Ajuda</button>
 
         <span class="spacer"></span>
         <button id="next">Següent →</button>
@@ -326,6 +371,18 @@
   </div>
 </div>
 
+<!-- MODAL GENÈRIC -->
+<div class="modal-backdrop" id="modalBackdrop">
+  <div class="modal">
+    <header>
+      <span id="modalTitle">Títol</span>
+      <button id="modalClose" title="Tancar">✕</button>
+    </header>
+    <div class="body" id="modalBody"></div>
+    <footer id="modalFooter"></footer>
+  </div>
+</div>
+
 <script>
 (() => {
   const cv = document.getElementById('cv');
@@ -347,6 +404,13 @@
   const topCheckBtn = document.getElementById('topCheckBtn');
   const topModeMirror = document.getElementById('topModeMirror');
   const topModeCopy = document.getElementById('topModeCopy');
+  const topHelpBtn = document.getElementById('topHelpBtn');
+
+  const modalBackdrop = document.getElementById('modalBackdrop');
+  const modalTitle = document.getElementById('modalTitle');
+  const modalBody = document.getElementById('modalBody');
+  const modalFooter = document.getElementById('modalFooter');
+  const modalClose = document.getElementById('modalClose');
 
   const N = 6;
   const COLS = N * 2;
@@ -372,6 +436,8 @@
   const history = [];
 
   let lastClickTime = 0;
+
+  const STORAGE_KEY = 'simetria_sessio_v1';
 
   const REFS = [
     {name:'Blau',    h:240, hex:'#0000FF'},
@@ -447,6 +513,54 @@
     return left;
   }
 
+  // ---------- Guardat automàtic ----------
+  function saveSessionToStorage(){
+    try {
+      const data = {
+        session: session.map(s => ({
+          modelCells: s.modelCells,
+          studentCells: s.studentCells
+        })),
+        currentIndex,
+        studentHalf,
+        reproductionMode,
+        mirrorAuto,
+        genPct: genPct.value
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    } catch(e){
+      // Si falla (quota, mode privat...), ignorem
+    }
+  }
+
+  function loadSessionFromStorage(){
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return false;
+      const data = JSON.parse(raw);
+      if (!data || !Array.isArray(data.session) || data.session.length === 0) return false;
+      session = data.session.map(s => ({
+        modelCells: s.modelCells || emptyBoard(),
+        studentCells: s.studentCells || emptyBoard()
+      }));
+      currentIndex = Math.min(Math.max(0, data.currentIndex || 0), session.length - 1);
+      studentHalf = (data.studentHalf === 'left') ? 'left' : 'right';
+      reproductionMode = (data.reproductionMode === 'copy') ? 'copy' : 'mirror';
+      mirrorAuto = !!data.mirrorAuto;
+      if (data.genPct !== undefined){
+        genPct.value = data.genPct;
+        genPctVal.textContent = data.genPct;
+      }
+      return true;
+    } catch(e){
+      return false;
+    }
+  }
+
+  function clearStorage(){
+    try { localStorage.removeItem(STORAGE_KEY); } catch(e){}
+  }
+
   // ---------- Sessió ----------
   function ensureSession(){
     if (session.length === 0){
@@ -464,6 +578,7 @@
     resultEl.className = 'result';
     resultEl.textContent = 'Encara no has comprovat res.';
     history.length = 0;
+    saveSessionToStorage();
   }
 
   function updateNavUI(){
@@ -494,15 +609,147 @@
     }
   }
 
-  function saveCurrentPng(){
+  // ---------- Exportar TOTA la sessió a PNG ----------
+  function saveSessionPng(){
     ensureSession();
+    const n = session.length;
+    const cols = Math.min(2, n);           // 2 làmines per fila
+    const rows = Math.ceil(n / cols);
+    const gap = 20;
+    const outW = cols * canvasW + (cols + 1) * gap;
+    const outH = rows * canvasH + (rows + 1) * gap + 30 * rows; // espai per títol
+
+    const out = document.createElement('canvas');
+    out.width = outW;
+    out.height = outH;
+    const octx = out.getContext('2d');
+    octx.fillStyle = '#ffffff';
+    octx.fillRect(0, 0, outW, outH);
+
+    // Dibuixem cada làmina
+    const tmp = document.createElement('canvas');
+    tmp.width = canvasW; tmp.height = canvasH;
+    const tctx = tmp.getContext('2d');
+
+    for (let i = 0; i < n; i++){
+      // Dibuixem la làmina i al canvas temporal
+      drawSheetToContext(tctx, session[i]);
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const x = gap + col * (canvasW + gap);
+      const y = gap + row * (canvasH + 30 + gap);
+
+      // Títol
+      octx.fillStyle = '#111827';
+      octx.font = 'bold 16px system-ui, sans-serif';
+      octx.fillText(`Làmina ${i + 1}`, x, y + 18);
+
+      octx.drawImage(tmp, x, y + 24);
+      octx.strokeStyle = '#e5e7eb';
+      octx.lineWidth = 1;
+      octx.strokeRect(x - 0.5, y + 23.5, canvasW + 1, canvasH + 1);
+    }
+
     const a = document.createElement('a');
-    a.download = `simetria_${currentIndex + 1}.png`;
-    a.href = cv.toDataURL('image/png');
+    a.download = `simetria_sessio_${n}_lammines.png`;
+    a.href = out.toDataURL('image/png');
     a.click();
   }
 
-  // ---------- DIBUIX ----------
+  // Dibuixa una làmina concreta en un context donat (reutilitzat per a PNG)
+  function drawSheetToContext(c, sheet){
+    const modelCells = sheet.modelCells;
+    const studentCells = sheet.studentCells;
+    const cs = cellSize;
+    const cw = canvasW;
+    const ch = canvasH;
+
+    c.clearRect(0, 0, cw, ch);
+    c.fillStyle = '#f5f4c8';
+    c.fillRect(0, 0, cw, ch);
+
+    const subTri = (cx, cy, sub) => {
+      const x0 = cx, y0 = cy, x1 = cx + cs, y1 = cy + cs;
+      const xc = cx + cs/2, yc = cy + cs/2;
+      switch(sub){
+        case 0: return [[x0,y0],[x1,y0],[xc,yc]];
+        case 1: return [[x1,y0],[x1,y1],[xc,yc]];
+        case 2: return [[x1,y1],[x0,y1],[xc,yc]];
+        case 3: return [[x0,y1],[x0,y0],[xc,yc]];
+      }
+    };
+    const fillTri = (tri, fill) => {
+      c.beginPath();
+      c.moveTo(tri[0][0], tri[0][1]);
+      c.lineTo(tri[1][0], tri[1][1]);
+      c.lineTo(tri[2][0], tri[2][1]);
+      c.closePath();
+      c.fillStyle = fill;
+      c.fill();
+      c.strokeStyle = '#222';
+      c.lineWidth = 1;
+      c.stroke();
+    };
+
+    for (let col = 0; col < N; col++){
+      for (let r = 0; r < ROWS; r++){
+        for (let s = 0; s < 4; s++){
+          const v = modelCells[col][r][s];
+          if (v){
+            fillTri(subTri(col*cs, r*cs, s), colorHexFromName(v));
+          }
+        }
+      }
+    }
+    for (let col = N; col < COLS; col++){
+      for (let r = 0; r < ROWS; r++){
+        for (let s = 0; s < 4; s++){
+          const v = studentCells[col][r][s];
+          if (v){
+            fillTri(subTri(col*cs, r*cs, s), colorHexFromName(v));
+          }
+        }
+      }
+    }
+
+    // Graella
+    c.strokeStyle = '#222';
+    c.lineWidth = 1.5;
+    for (let col = 0; col <= COLS; col++){
+      c.beginPath();
+      c.moveTo(col*cs, 0); c.lineTo(col*cs, ch); c.stroke();
+    }
+    for (let r = 0; r <= ROWS; r++){
+      c.beginPath();
+      c.moveTo(0, r*cs); c.lineTo(cw, r*cs); c.stroke();
+    }
+    c.lineWidth = 1;
+    for (let col = 0; col < COLS; col++){
+      for (let r = 0; r < ROWS; r++){
+        const x0 = col*cs, y0 = r*cs;
+        const x1 = x0 + cs, y1 = y0 + cs;
+        c.beginPath();
+        c.moveTo(x0, y0); c.lineTo(x1, y1);
+        c.moveTo(x1, y0); c.lineTo(x0, y1);
+        c.stroke();
+      }
+    }
+
+    // Eix magenta gruixut amb ombra
+    c.save();
+    c.strokeStyle = 'rgba(255,0,204,0.25)';
+    c.lineWidth = 10;
+    c.beginPath();
+    c.moveTo(halfWidth, 0); c.lineTo(halfWidth, ch); c.stroke();
+
+    c.strokeStyle = '#ff00cc';
+    c.lineWidth = 4;
+    c.beginPath();
+    c.moveTo(halfWidth, 0); c.lineTo(halfWidth, ch); c.stroke();
+    c.restore();
+  }
+
+  // ---------- DIBUIX AL CANVAS PRINCIPAL ----------
   function subToTriangle(cx, cy, sub){
     const s = cellSize;
     const x0 = cx, y0 = cy, x1 = cx + s, y1 = cy + s;
@@ -538,33 +785,28 @@
     ctx.fillStyle = '#f5f4c8';
     ctx.fillRect(0, 0, canvasW, canvasH);
 
-    // Model (esquerra)
     for (let c = 0; c < N; c++){
       for (let r = 0; r < ROWS; r++){
         for (let s = 0; s < 4; s++){
           const val = modelCells[c][r][s];
           if (val){
-            const tri = subToTriangle(c*cellSize, r*cellSize, s);
-            fillTriangle(tri, colorHexFromName(val));
+            fillTriangle(subToTriangle(c*cellSize, r*cellSize, s), colorHexFromName(val));
           }
         }
       }
     }
 
-    // Alumne (dreta)
     for (let c = N; c < COLS; c++){
       for (let r = 0; r < ROWS; r++){
         for (let s = 0; s < 4; s++){
           const val = studentCells[c][r][s];
           if (val){
-            const tri = subToTriangle(c*cellSize, r*cellSize, s);
-            fillTriangle(tri, colorHexFromName(val));
+            fillTriangle(subToTriangle(c*cellSize, r*cellSize, s), colorHexFromName(val));
           }
         }
       }
     }
 
-    // Línies verticals
     ctx.strokeStyle = '#222';
     ctx.lineWidth = 1.5;
     for (let c = 0; c <= COLS; c++){
@@ -573,7 +815,6 @@
       ctx.lineTo(c*cellSize, canvasH);
       ctx.stroke();
     }
-    // Línies horitzontals
     for (let r = 0; r <= ROWS; r++){
       ctx.beginPath();
       ctx.moveTo(0, r*cellSize);
@@ -581,8 +822,6 @@
       ctx.stroke();
     }
 
-    // Diagonals
-    ctx.strokeStyle = '#222';
     ctx.lineWidth = 1;
     for (let c = 0; c < COLS; c++){
       for (let r = 0; r < ROWS; r++){
@@ -595,7 +834,7 @@
       }
     }
 
-    // Línia magenta central MÉS GRUIXOSA (4 px) amb ombra per destacar
+    // Eix magenta gruixut amb ombra
     ctx.save();
     ctx.strokeStyle = 'rgba(255,0,204,0.25)';
     ctx.lineWidth = 10;
@@ -683,6 +922,7 @@
       }
     }
     draw();
+    saveSessionToStorage();
   }
 
   function handleClick(e){
@@ -728,6 +968,7 @@
           modelCells[c][r][3] = next;
           updateGenGrid();
           draw();
+          saveSessionToStorage();
         };
         genGrid.appendChild(cell);
       }
@@ -742,11 +983,13 @@
     history.length = 0;
     updateGenGrid();
     draw();
+    saveSessionToStorage();
   };
 
   genPct.oninput = (e) => {
     genPctVal.textContent = e.target.value;
     try { localStorage.setItem('simetria_gen_pct', e.target.value); } catch(err){}
+    saveSessionToStorage();
   };
 
   document.getElementById('genSaveBtn').onclick = () => {
@@ -789,6 +1032,7 @@
         currentIndex = 0;
         history.length = 0;
         loadSheetToCanvas();
+        saveSessionToStorage();
       } catch(err){
         alert('Fitxer no vàlid.');
       }
@@ -802,6 +1046,7 @@
     studentHalf = (studentHalf === 'left') ? 'right' : 'left';
     updateHalfUI();
     draw();
+    saveSessionToStorage();
   };
 
   function updateHalfUI(){
@@ -833,6 +1078,7 @@
       const prev = JSON.parse(history.pop());
       session[currentIndex].studentCells = prev;
       draw();
+      saveSessionToStorage();
     }
   };
 
@@ -841,25 +1087,26 @@
     history.push(JSON.stringify(session[currentIndex].studentCells));
     session[currentIndex].studentCells = emptyBoard();
     draw();
+    saveSessionToStorage();
   };
 
   document.getElementById('mirrorBtn').onclick = (e) => {
     mirrorAuto = !mirrorAuto;
     e.target.textContent = '🔁 Automàtic: ' + (mirrorAuto ? 'ON' : 'OFF');
     e.target.classList.toggle('active', mirrorAuto);
+    saveSessionToStorage();
   };
 
-  // ---------- Mode de reproducció (sincronitzat entre barra i configuració) ----------
+  // ---------- Mode de reproducció ----------
   function setReproductionMode(mode){
     reproductionMode = mode;
     updateModeUI();
+    saveSessionToStorage();
   }
 
   function updateModeUI(){
-    // Barra superior
     topModeMirror.classList.toggle('active', reproductionMode === 'mirror');
     topModeCopy.classList.toggle('active', reproductionMode === 'copy');
-    // Targeta de configuració
     if (reproductionMode === 'mirror'){
       modeBtn.textContent = '🪞 Mode: MIRALL';
       modeBtn.classList.remove('active');
@@ -878,8 +1125,25 @@
     setReproductionMode(reproductionMode === 'mirror' ? 'copy' : 'mirror');
   };
 
-  // ---------- COMPROVACIÓ ----------
-  function checkSymmetry(){
+  // ---------- MODAL ----------
+  function openModal(title, bodyHtml, footerHtml){
+    modalTitle.textContent = title;
+    modalBody.innerHTML = bodyHtml;
+    modalFooter.innerHTML = footerHtml || '<button id="modalOk" class="primary">Tancar</button>';
+    modalBackdrop.classList.add('show');
+    const ok = document.getElementById('modalOk');
+    if (ok) ok.onclick = closeModal;
+  }
+  function closeModal(){
+    modalBackdrop.classList.remove('show');
+  }
+  modalClose.onclick = closeModal;
+  modalBackdrop.addEventListener('click', (e) => {
+    if (e.target === modalBackdrop) closeModal();
+  });
+
+  // ---------- COMPROVACIÓ (calcula i mostra modal) ----------
+  function computeSymmetry(){
     ensureSession();
     const sheet = session[currentIndex];
     const modelCells = sheet.modelCells;
@@ -913,42 +1177,126 @@
         }
       }
     }
+    return { totalCells, okCells, wrongCells, extraCells };
+  }
+
+  function checkSymmetry(){
+    const { totalCells, okCells, wrongCells, extraCells } = computeSymmetry();
+
+    // Actualitza el resultat de la targeta
+    let score = 0;
+    let scoreClass = 'bad';
+    let msg = '';
 
     if (totalCells === 0){
       resultEl.className = 'result mid';
       resultEl.textContent = 'El model no té cap cel·la pintada. Genera una altra làmima.';
+      openModal('Comprovació', `<p>El model no té cap cel·la pintada. Genera una altra làmina per poder comprovar.</p>`);
       return;
     }
 
     const totalPaintedByStudent = okCells + wrongCells + extraCells;
     if (totalPaintedByStudent === 0){
       resultEl.className = 'result mid';
-      resultEl.innerHTML = `<strong>0%</strong> d'encert.<br>Encara no has pintat res. Pinta la meitat de l'alumne per començar.`;
+      resultEl.innerHTML = `<strong>0%</strong> d'encert.<br>Encara no has pintat res.`;
+      openModal('Comprovació',
+        `<p class="score-big bad">0%</p>
+         <p>Encara no has pintat res a la meitat de l'alumne.</p>
+         <p>Pinta la meitat <strong>${studentHalf === 'right' ? 'dreta' : 'esquerra'}</strong> i torna a comprovar.</p>`);
       return;
     }
 
     const denom = totalCells + extraCells;
-    const score = Math.round((okCells / denom) * 100);
-
-    let cls = 'bad', msg = '';
-    if (score >= 90){ cls = 'good'; msg = '🎉 Molt bé! Reproducció gairebé perfecta.'; }
-    else if (score >= 60){ cls = 'mid'; msg = '👍 Bon treball, però encara es pot ajustar.'; }
-    else { cls = 'bad'; msg = '🔁 Revisa la reproducció: comprova el mode actiu (mirall o còpia).'; }
+    score = Math.round((okCells / denom) * 100);
+    if (score >= 90){ scoreClass = 'good'; msg = '🎉 Molt bé! Reproducció gairebé perfecta.'; }
+    else if (score >= 60){ scoreClass = 'mid'; msg = '👍 Bon treball, però encara es pot ajustar.'; }
+    else { scoreClass = 'bad'; msg = '🔁 Revisa la reproducció: comprova el mode actiu (mirall o còpia).'; }
 
     const modeLabel = (reproductionMode === 'mirror') ? 'MIRALL' : 'CÒPIA';
-    resultEl.className = 'result ' + cls;
+    resultEl.className = 'result ' + scoreClass;
     resultEl.innerHTML = `<strong>${score}%</strong> d'encert.<br>${msg}` +
       `<br><small>Mode: ${modeLabel} · Cel·les model: ${totalCells} · correctes: ${okCells} · incorrectes: ${wrongCells} · extra: ${extraCells}</small>`;
+
+    // Modal amb detall
+    const detail = `
+      <p class="score-big ${scoreClass}">${score}% d'encert</p>
+      <p>${msg}</p>
+      <h4>Detall</h4>
+      <ul>
+        <li><strong>Mode actiu:</strong> ${modeLabel}</li>
+        <li><strong>Meitat de l'alumne:</strong> ${studentHalf === 'right' ? 'dreta' : 'esquerra'}</li>
+        <li><strong>Cel·les del model a copiar:</strong> ${totalCells}</li>
+        <li><strong>Correctes:</strong> ${okCells}</li>
+        <li><strong>Incorrectes (color diferent):</strong> ${wrongCells}</li>
+        <li><strong>Extra (pintat on no toca):</strong> ${extraCells}</li>
+      </ul>
+    `;
+    openModal('Resultat de la comprovació', detail);
   }
 
   document.getElementById('checkBtn').onclick = checkSymmetry;
   topCheckBtn.onclick = checkSymmetry;
 
+  // ---------- AJUDA ----------
+  function showHelp(){
+    const help = `
+      <h4>1. Què és aquesta activitat?</h4>
+      <p>És un exercici de <strong>simetria</strong> sobre una graella de 6×6 quadrats, cadascun dividit en 4 triangles. La meitat esquerra és el model (acolorit). Has de pintar la meitat dreta de manera que sigui el <strong>reflex</strong> del model respecte de l'eix vertical central (línia magenta).</p>
+
+      <h4>2. Com es pinta?</h4>
+      <ul>
+        <li><strong>1 clic</strong> sobre un triangle → Blau</li>
+        <li><strong>2n clic</strong> sobre el mateix → Vermell</li>
+        <li><strong>3r clic</strong> → Verd</li>
+        <li><strong>4t clic</strong> → buit (sense color)</li>
+        <li>El cicle es repeteix.</li>
+      </ul>
+      <p>L'eina <strong>Goma</strong> esborra directament (1 clic = buit).</p>
+
+      <h4>3. Mode Mirall vs Mode Còpia</h4>
+      <ul>
+        <li><strong>🪞 Mirall</strong>: cada triangle es reflecteix horitzontalment (columna invertida i triangle Right↔Left). És la simetria clàssica.</li>
+        <li><strong>📋 Còpia</strong>: el triangle es copia a la mateixa posició relativa de l'altra meitat (mateix ordre).</li>
+      </ul>
+
+      <h4>4. Botons de la barra superior</h4>
+      <ul>
+        <li><strong>← Anterior / Següent →</strong>: navega entre les làmines de la sessió.</li>
+        <li><strong>➕ Nova</strong>: crea una làmina nova a la sessió.</li>
+        <li><strong>🪞 Mirall / 📋 Còpia</strong>: canvia el mode de reproducció.</li>
+        <li><strong>✓ Comprovar</strong>: valida la làmina actual i mostra el resultat.</li>
+        <li><strong>💾 PNG sessió</strong>: exporta totes les làmines en un sol fitxer PNG.</li>
+        <li><strong>❓ Ajuda</strong>: aquesta finestra.</li>
+      </ul>
+
+      <h4>5. Generador de làmines</h4>
+      <p>Des de la targeta <strong>✨ Generador de làmines</strong> pots:</p>
+      <ul>
+        <li>Editar les cel·les del model clicant a la graella 6×6 (cada clic canvia el color de tota la cel·la).</li>
+        <li>Ajustar el <strong>% de cel·les pintades</strong> amb el lliscador.</li>
+        <li><strong>🎲 Regenerar la làmina actual</strong> (sobreescriu el model).</li>
+        <li><strong>💾 Desar sessió (JSON)</strong> i <strong>📂 Carregar sessió</strong> per guardar/recuperar la feina en un fitxer.</li>
+      </ul>
+
+      <h4>6. Guardat automàtic</h4>
+      <p>La sessió es desa automàticament al navegador (<code>localStorage</code>). Si tanques o actualitzes la pàgina, en tornar a obrir-la es recupera tota la feina. El botó <strong>💾 Desar sessió (JSON)</strong> et permet guardar-la també com a fitxer per portar-la a un altre ordinador.</p>
+
+      <h4>7. Consells</h4>
+      <ul>
+        <li>Si el resultat és baix, comprova que el <strong>mode actiu</strong> (Mirall/Còpia) coincideix amb el tipus de reproducció que has fet.</li>
+        <li>Si has canviat la <strong>meitat a pintar</strong>, recorda que el model és la meitat contrària.</li>
+        <li>El botó <strong>↶ Desfer</strong> desfà l'últim clic; <strong>🗑️ Esborrar tot</strong> neteja la meitat de l'alumne.</li>
+      </ul>
+    `;
+    openModal('❓ Ajuda — Com funciona', help);
+  }
+  topHelpBtn.onclick = showHelp;
+
   // ---------- Navegació i botons de dalt ----------
   prevBtn.onclick = goPrev;
   nextBtn.onclick = goNext;
   topNewBtn.onclick = addSheet;
-  topSavePngBtn.onclick = saveCurrentPng;
+  topSavePngBtn.onclick = saveSessionPng;
 
   // ---------- Inici ----------
   try {
@@ -961,7 +1309,22 @@
     }
   } catch(e){}
 
-  addSheet();
+  // Intentem recuperar la sessió desada
+  const restored = loadSessionFromStorage();
+  if (!restored){
+    addSheet();
+  } else {
+    // Refresquem la UI amb l'estat restaurat
+    updateGenGrid();
+    draw();
+    updateNavUI();
+    updateHalfUI();
+    updateModeUI();
+    // Botó mirrorAuto
+    const mb = document.getElementById('mirrorBtn');
+    mb.textContent = '🔁 Automàtic: ' + (mirrorAuto ? 'ON' : 'OFF');
+    mb.classList.toggle('active', mirrorAuto);
+  }
   updateHalfUI();
   updateModeUI();
 })();
