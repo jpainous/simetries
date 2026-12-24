@@ -6,7 +6,7 @@
 <title>Simetries — 6×6 triangles + validació per cel·les</title>
 <style>
   :root{
-    --bg:#f4f6fb; --card:#ffffff; --ink:#1f2937; --muted:#6b7280;
+    --bg:#f4f6fb; --card:#ffffff; --ink:#111827; --muted:#4b5563;
     --accent:#2563eb; --accent2:#16a34a; --line:#e5e7eb;
     --warn:#f59e0b; --warn-bg:#fffbeb; --warn-border:#fbbf24;
   }
@@ -15,7 +15,7 @@
     margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
     background:var(--bg); color:var(--ink); padding:16px;
   }
-  h1{font-size:1.25rem; margin:0 0 4px}
+  h1{font-size:1.25rem; margin:0 0 4px; color:#111827}
   .sub{color:var(--muted); font-size:.9rem; margin-bottom:14px}
   .wrap{max-width:1100px; margin:0 auto}
 
@@ -32,13 +32,35 @@
   }
   canvas{display:block; max-width:100%; height:auto; touch-action:none; cursor:pointer;}
 
+  /* NAVEGACIÓ SUPERIOR */
   .nav{
     display:flex; gap:8px; align-items:center; justify-content:space-between;
     flex-wrap:wrap;
+    color:#111827;
   }
-  .nav .counter{font-size:.9rem; color:var(--muted); font-weight:600}
+  .nav button{ color:#111827; font-weight:600; }
+  .nav .counter{
+    font-size:.95rem; color:#111827; font-weight:700;
+    padding:4px 10px; background:#f3f4f6; border-radius:8px;
+    border:1px solid var(--line);
+  }
   .nav .spacer{flex:1}
   .nav button:disabled{opacity:.4; cursor:not-allowed}
+
+  /* Selector Mirall / Còpia */
+  .mode-switch{
+    display:inline-flex; border:1px solid var(--line); border-radius:9px;
+    overflow:hidden; background:#fff;
+  }
+  .mode-switch button{
+    border:none; border-radius:0; padding:8px 12px;
+    font-weight:700; font-size:.85rem; color:#111827; background:#fff;
+    cursor:pointer;
+  }
+  .mode-switch button + button{ border-left:1px solid var(--line); }
+  .mode-switch button.active{
+    background:var(--accent); color:#fff;
+  }
 
   .toolbar{
     background:var(--card); border:1px solid var(--line); border-radius:14px;
@@ -59,12 +81,12 @@
     display:flex; flex-direction:column; gap:10px;
   }
   .card h3{
-    margin:0; font-size:.82rem; font-weight:700; color:var(--muted);
+    margin:0; font-size:.82rem; font-weight:700; color:#374151;
     text-transform:uppercase; letter-spacing:.5px;
   }
 
   .group{display:flex; flex-wrap:wrap; gap:8px; align-items:center}
-  .group label{font-size:.8rem; color:var(--muted); width:100%; margin-bottom:-4px}
+  .group label{font-size:.8rem; color:#374151; width:100%; margin-bottom:-4px}
   button{
     font:inherit; font-size:.85rem; padding:8px 12px; border-radius:9px;
     border:1px solid var(--line); background:#fff; color:var(--ink);
@@ -87,12 +109,13 @@
   .result{
     font-size:.9rem; padding:10px 12px; border-radius:10px;
     background:#f8fafc; border:1px dashed var(--line);
+    color:#111827;
   }
   .result.good{background:#ecfdf5; border-color:#86efac}
   .result.mid{background:#fffbeb; border-color:#fcd34d}
   .result.bad{background:#fef2f2; border-color:#fca5a5}
   .hint{font-size:.78rem; color:var(--muted); line-height:1.35}
-  .legend{display:flex; gap:10px; font-size:.75rem; color:var(--muted); flex-wrap:wrap; margin-top:10px}
+  .legend{display:flex; gap:10px; font-size:.75rem; color:#374151; flex-wrap:wrap; margin-top:10px}
   .dot{width:10px; height:10px; border-radius:50%; display:inline-block; margin-right:4px}
 
   .half-card{
@@ -139,7 +162,7 @@
     align-items:center;
     justify-content:center;
     font-size:.65rem;
-    color:var(--muted);
+    color:#374151;
     user-select:none;
   }
   .gen-cell:hover{background:#f3f4f6}
@@ -159,15 +182,26 @@
   <div class="layout">
 
     <div class="stage">
-      <!-- NAVEGACIÓ A DALT: Anterior · Nova · comptador · PNG · Següent -->
+      <!-- BARRA SUPERIOR -->
       <div class="nav" style="margin-bottom:10px">
         <button id="prev">← Anterior</button>
         <button id="topNewBtn" class="ok">➕ Nova</button>
+
         <span class="counter"><span id="idx">1</span> / <span id="total">1</span></span>
-        <span class="spacer"></span>
+
+        <!-- Selector Mirall / Còpia -->
+        <div class="mode-switch" title="Mode de reproducció">
+          <button id="topModeMirror" class="active">🪞 Mirall</button>
+          <button id="topModeCopy">📋 Còpia</button>
+        </div>
+
+        <button id="topCheckBtn" class="ok">✓ Comprovar</button>
         <button id="topSavePngBtn" class="primary">💾 PNG</button>
+
+        <span class="spacer"></span>
         <button id="next">Següent →</button>
       </div>
+
       <div class="canvas-holder" id="holder">
         <canvas id="cv"></canvas>
       </div>
@@ -310,6 +344,9 @@
   const nextBtn = document.getElementById('next');
   const topNewBtn = document.getElementById('topNewBtn');
   const topSavePngBtn = document.getElementById('topSavePngBtn');
+  const topCheckBtn = document.getElementById('topCheckBtn');
+  const topModeMirror = document.getElementById('topModeMirror');
+  const topModeCopy = document.getElementById('topModeCopy');
 
   const N = 6;
   const COLS = N * 2;
@@ -436,7 +473,6 @@
     nextBtn.disabled = (currentIndex >= session.length - 1);
   }
 
-  // Crea una làmina NOVA (no sobreescriu l'actual) i la selecciona
   function addSheet(){
     const model = generateModelCells(parseInt(genPct.value, 10));
     session.push({ modelCells: model, studentCells: emptyBoard() });
@@ -458,7 +494,6 @@
     }
   }
 
-  // Descarrega la làmina actual en PNG (no crea cap làmina nova)
   function saveCurrentPng(){
     ensureSession();
     const a = document.createElement('a');
@@ -560,13 +595,22 @@
       }
     }
 
-    // Línia magenta central
-    ctx.strokeStyle = '#ff00cc';
-    ctx.lineWidth = 2.5;
+    // Línia magenta central MÉS GRUIXOSA (4 px) amb ombra per destacar
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,0,204,0.25)';
+    ctx.lineWidth = 10;
     ctx.beginPath();
     ctx.moveTo(halfWidth, 0);
     ctx.lineTo(halfWidth, canvasH);
     ctx.stroke();
+
+    ctx.strokeStyle = '#ff00cc';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(halfWidth, 0);
+    ctx.lineTo(halfWidth, canvasH);
+    ctx.stroke();
+    ctx.restore();
   }
 
   // ---------- DETECCIÓ DEL TRIANGLE ----------
@@ -690,7 +734,6 @@
     }
   }
 
-  // Regenerar la làmina actual (sobreescriu el model)
   document.getElementById('genRandomBtn').onclick = () => {
     ensureSession();
     const pct = parseInt(genPct.value, 10);
@@ -706,7 +749,6 @@
     try { localStorage.setItem('simetria_gen_pct', e.target.value); } catch(err){}
   };
 
-  // Desar sessió (JSON)
   document.getElementById('genSaveBtn').onclick = () => {
     ensureSession();
     const data = {
@@ -723,7 +765,6 @@
     a.click();
   };
 
-  // Carregar sessió (JSON)
   document.getElementById('genLoadInput').onchange = (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -808,7 +849,17 @@
     e.target.classList.toggle('active', mirrorAuto);
   };
 
+  // ---------- Mode de reproducció (sincronitzat entre barra i configuració) ----------
+  function setReproductionMode(mode){
+    reproductionMode = mode;
+    updateModeUI();
+  }
+
   function updateModeUI(){
+    // Barra superior
+    topModeMirror.classList.toggle('active', reproductionMode === 'mirror');
+    topModeCopy.classList.toggle('active', reproductionMode === 'copy');
+    // Targeta de configuració
     if (reproductionMode === 'mirror'){
       modeBtn.textContent = '🪞 Mode: MIRALL';
       modeBtn.classList.remove('active');
@@ -820,9 +871,11 @@
     }
   }
 
+  topModeMirror.onclick = () => setReproductionMode('mirror');
+  topModeCopy.onclick = () => setReproductionMode('copy');
+
   modeBtn.onclick = () => {
-    reproductionMode = (reproductionMode === 'mirror') ? 'copy' : 'mirror';
-    updateModeUI();
+    setReproductionMode(reproductionMode === 'mirror' ? 'copy' : 'mirror');
   };
 
   // ---------- COMPROVACIÓ ----------
@@ -889,12 +942,13 @@
   }
 
   document.getElementById('checkBtn').onclick = checkSymmetry;
+  topCheckBtn.onclick = checkSymmetry;
 
   // ---------- Navegació i botons de dalt ----------
   prevBtn.onclick = goPrev;
   nextBtn.onclick = goNext;
-  topNewBtn.onclick = addSheet;         // ➕ Nova: crea una làmina nova
-  topSavePngBtn.onclick = saveCurrentPng; // 💾 PNG: desa la làmina actual
+  topNewBtn.onclick = addSheet;
+  topSavePngBtn.onclick = saveCurrentPng;
 
   // ---------- Inici ----------
   try {
@@ -907,7 +961,6 @@
     }
   } catch(e){}
 
-  // Crea una làmina inicial perquè sempre hi hagi alguna cosa per treballar
   addSheet();
   updateHalfUI();
   updateModeUI();
