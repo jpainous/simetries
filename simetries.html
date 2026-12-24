@@ -34,6 +34,7 @@
 
   .nav{display:flex; gap:8px; align-items:center; justify-content:space-between}
   .nav .counter{font-size:.85rem; color:var(--muted)}
+  .nav button:disabled{opacity:.4; cursor:not-allowed}
 
   .toolbar{
     background:var(--card); border:1px solid var(--line); border-radius:14px;
@@ -247,10 +248,11 @@
         </div>
         <div class="group">
           <button id="genRandomBtn" style="width:100%">🎲 Generar làmima aleatòria</button>
-          <button id="genSaveBtn" style="width:100%">💾 Desar làmines (JSON)</button>
+          <button id="addSheetBtn" style="width:100%">➕ Afegir làmima a la sessió</button>
+          <button id="genSaveBtn" style="width:100%">💾 Desar sessió (JSON)</button>
           <div class="file-row">
             <input type="file" id="genLoadInput" accept=".json,application/json">
-            <button id="genLoadBtn">📂 Carregar</button>
+            <button id="genLoadBtn">📂 Carregar sessió</button>
           </div>
         </div>
       </div>
@@ -305,6 +307,8 @@
   const modeHint = document.getElementById('modeHint');
   const genPct = document.getElementById('genPct');
   const genPctVal = document.getElementById('genPctVal');
+  const prevBtn = document.getElementById('prev');
+  const nextBtn = document.getElementById('next');
 
   const N = 6;
   const COLS = N * 2;
@@ -318,8 +322,11 @@
   cv.width = canvasW;
   cv.height = canvasH;
 
-  let modelCells = [];
-  let studentCells = [];
+  // ---------- Sessió: llista de làmines ----------
+  // Cada làmina: { modelCells: [...], studentCells: [...] }
+  let session = [];
+  let currentIndex = 0;
+
   let studentHalf = 'right';
   let color = '#0000FF';
   let tool = 'bucket';
@@ -335,7 +342,6 @@
     {name:'Verd',    h:120, hex:'#00CC00'}
   ];
 
-  // Cicle complet: buit -> Blau -> Vermell -> Verd -> buit
   const CYCLE = [null, 'Blau', 'Vermell', 'Verd'];
 
   function hexToHue(hex){
@@ -404,12 +410,59 @@
     return left;
   }
 
-  function initBoard(){
-    const pct = parseInt(genPct.value, 10);
-    modelCells = generateModelCells(pct);
-    studentCells = emptyBoard();
+  // ---------- Sessió ----------
+  function ensureSession(){
+    if (session.length === 0){
+      const model = generateModelCells(parseInt(genPct.value, 10));
+      session.push({ modelCells: model, studentCells: emptyBoard() });
+      currentIndex = 0;
+    }
+  }
+
+  function currentSheet(){
+    ensureSession();
+    return session[currentIndex];
+  }
+
+  function loadSheetToCanvas(){
+    ensureSession();
+    const sheet = session[currentIndex];
+    // Guardem referència a les matrius de la làmina actual
+    // (les manipulacions es faran directament sobre aquestes matrius)
     updateGenGrid();
     draw();
+    updateNavUI();
+    resultEl.className = 'result';
+    resultEl.textContent = 'Encara no has comprovat res.';
+    history.length = 0;
+  }
+
+  function updateNavUI(){
+    idxEl.textContent = currentIndex + 1;
+    totalEl.textContent = session.length;
+    prevBtn.disabled = (currentIndex <= 0);
+    nextBtn.disabled = (currentIndex >= session.length - 1);
+  }
+
+  function addSheet(){
+    const model = generateModelCells(parseInt(genPct.value, 10));
+    session.push({ modelCells: model, studentCells: emptyBoard() });
+    currentIndex = session.length - 1;
+    loadSheetToCanvas();
+  }
+
+  function goPrev(){
+    if (currentIndex > 0){
+      currentIndex--;
+      loadSheetToCanvas();
+    }
+  }
+
+  function goNext(){
+    if (currentIndex < session.length - 1){
+      currentIndex++;
+      loadSheetToCanvas();
+    }
   }
 
   // ---------- DIBUIX ----------
@@ -418,10 +471,10 @@
     const x0 = cx, y0 = cy, x1 = cx + s, y1 = cy + s;
     const xc = cx + s/2, yc = cy + s/2;
     switch(sub){
-      case 0: return [[x0,y0],[x1,y0],[xc,yc]]; // Top
-      case 1: return [[x1,y0],[x1,y1],[xc,yc]]; // Right
-      case 2: return [[x1,y1],[x0,y1],[xc,yc]]; // Bottom
-      case 3: return [[x0,y1],[x0,y0],[xc,yc]]; // Left
+      case 0: return [[x0,y0],[x1,y0],[xc,yc]];
+      case 1: return [[x1,y0],[x1,y1],[xc,yc]];
+      case 2: return [[x1,y1],[x0,y1],[xc,yc]];
+      case 3: return [[x0,y1],[x0,y0],[xc,yc]];
     }
   }
 
@@ -439,6 +492,11 @@
   }
 
   function draw(){
+    ensureSession();
+    const sheet = session[currentIndex];
+    const modelCells = sheet.modelCells;
+    const studentCells = sheet.studentCells;
+
     ctx.clearRect(0, 0, canvasW, canvasH);
     ctx.fillStyle = '#f5f4c8';
     ctx.fillRect(0, 0, canvasW, canvasH);
@@ -521,9 +579,9 @@
     const dy = ly - s/2;
     let sub;
     if (Math.abs(dx) > Math.abs(dy)){
-      sub = (dx > 0) ? 1 : 3;   // Right o Left
+      sub = (dx > 0) ? 1 : 3;
     } else {
-      sub = (dy > 0) ? 2 : 0;   // Bottom o Top
+      sub = (dy > 0) ? 2 : 0;
     }
     return {c, r, s: sub};
   }
@@ -550,20 +608,18 @@
   }
 
   // ---------- PINTAR: CICLE DE 4 ESTATS ----------
-  // Cada clic sobre un triangle avança al següent estat del cicle:
-  //   buit → Blau → Vermell → Verd → buit → ...
-  // No depèn del color actiu de la paleta: sempre fa el cicle complet.
   function applyAt(x, y){
     const cell = cellFromPoint(x, y);
     if (!cell) return;
     if (!inStudentHalf(cell.c)) return;
 
-    const board = studentCells;
+    ensureSession();
+    const sheet = session[currentIndex];
+    const board = sheet.studentCells;
 
     if (tool === 'eraser'){
       board[cell.c][cell.r][cell.s] = null;
     } else {
-      // Cicle complet
       const current = board[cell.c][cell.r][cell.s];
       const idx = CYCLE.indexOf(current);
       const next = CYCLE[(idx + 1) % CYCLE.length];
@@ -574,9 +630,9 @@
       const m = targetCell(cell.c, cell.r, cell.s);
       if (!inStudentHalf(m.c)){
         if (tool === 'eraser'){
-          studentCells[m.c][m.r][m.s] = null;
+          board[m.c][m.r][m.s] = null;
         } else {
-          studentCells[m.c][m.r][m.s] = board[cell.c][cell.r][cell.s];
+          board[m.c][m.r][m.s] = board[cell.c][cell.r][cell.s];
         }
       }
     }
@@ -595,7 +651,8 @@
     const x = (clientX - r.left) * (cv.width / r.width);
     const y = (clientY - r.top) * (cv.height / r.height);
 
-    history.push(JSON.stringify(studentCells));
+    ensureSession();
+    history.push(JSON.stringify(session[currentIndex].studentCells));
     if (history.length > 25) history.shift();
     applyAt(x, y);
   }
@@ -604,6 +661,8 @@
 
   // ---------- Generador ----------
   function updateGenGrid(){
+    ensureSession();
+    const modelCells = session[currentIndex].modelCells;
     genGrid.innerHTML = '';
     for (let r = 0; r < ROWS; r++){
       for (let c = 0; c < N; c++){
@@ -629,22 +688,44 @@
     }
   }
 
-  document.getElementById('genRandomBtn').onclick = () => initBoard();
+  // Regenerar la làmina actual (sobreescriu el model)
+  document.getElementById('genRandomBtn').onclick = () => {
+    ensureSession();
+    const pct = parseInt(genPct.value, 10);
+    session[currentIndex].modelCells = generateModelCells(pct);
+    session[currentIndex].studentCells = emptyBoard();
+    history.length = 0;
+    updateGenGrid();
+    draw();
+  };
+
+  // Afegir nova làmina a la sessió
+  document.getElementById('addSheetBtn').onclick = () => addSheet();
 
   genPct.oninput = (e) => {
     genPctVal.textContent = e.target.value;
     try { localStorage.setItem('simetria_gen_pct', e.target.value); } catch(err){}
   };
 
+  // Desar sessió (JSON)
   document.getElementById('genSaveBtn').onclick = () => {
-    const data = {N, ROWS, modelCells};
+    ensureSession();
+    const data = {
+      N, ROWS,
+      sheets: session.map(s => ({
+        modelCells: s.modelCells,
+        studentCells: s.studentCells
+      }))
+    };
     const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = 'simetria.json';
+    a.download = (session.length > 2) ? 'sessio_simetries.json' : 'simetria.json';
     a.click();
   };
 
+  // Carregar sessió (JSON): admet el format antic d'una sola làmina
+  // i el nou format de sessió amb diverses làmines.
   document.getElementById('genLoadInput').onchange = (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -652,15 +733,29 @@
     reader.onload = () => {
       try {
         const data = JSON.parse(reader.result);
-        if (data && data.modelCells){
-          modelCells = data.modelCells;
-          studentCells = emptyBoard();
-          updateGenGrid();
-          draw();
+        let sheets = [];
+        if (data && Array.isArray(data.sheets)){
+          sheets = data.sheets;
+        } else if (data && data.modelCells){
+          sheets = [{ modelCells: data.modelCells, studentCells: emptyBoard() }];
         }
+        if (sheets.length === 0){
+          alert('Fitxer no vàlid: no conté làmines.');
+          return;
+        }
+        // Normalitzem cada làmina
+        session = sheets.map(s => ({
+          modelCells: s.modelCells || emptyBoard(),
+          studentCells: s.studentCells || emptyBoard()
+        }));
+        currentIndex = 0;
+        history.length = 0;
+        loadSheetToCanvas();
       } catch(err){
         alert('Fitxer no vàlid.');
       }
+      // Netegem l'input per poder tornar a carregar el mateix fitxer
+      e.target.value = '';
     };
     reader.readAsText(file);
   };
@@ -698,15 +793,16 @@
 
   document.getElementById('undoBtn').onclick = () => {
     if (history.length > 0){
-      const prev = history.pop();
-      studentCells = JSON.parse(prev);
+      const prev = JSON.parse(history.pop());
+      session[currentIndex].studentCells = prev;
       draw();
     }
   };
 
   document.getElementById('clearBtn').onclick = () => {
-    history.push(JSON.stringify(studentCells));
-    studentCells = emptyBoard();
+    ensureSession();
+    history.push(JSON.stringify(session[currentIndex].studentCells));
+    session[currentIndex].studentCells = emptyBoard();
     draw();
   };
 
@@ -735,6 +831,11 @@
 
   // ---------- COMPROVACIÓ ----------
   function checkSymmetry(){
+    ensureSession();
+    const sheet = session[currentIndex];
+    const modelCells = sheet.modelCells;
+    const studentCells = sheet.studentCells;
+
     let totalCells = 0;
     let okCells = 0;
     let wrongCells = 0;
@@ -795,15 +896,14 @@
 
   document.getElementById('saveBtn').onclick = () => {
     const a = document.createElement('a');
-    a.download = 'simetria.png';
+    a.download = `simetria_${currentIndex + 1}.png`;
     a.href = cv.toDataURL('image/png');
     a.click();
   };
 
-  totalEl.textContent = '1';
-  idxEl.textContent = '1';
-  document.getElementById('prev').onclick = () => {};
-  document.getElementById('next').onclick = () => {};
+  // ---------- Navegació ----------
+  prevBtn.onclick = goPrev;
+  nextBtn.onclick = goNext;
 
   // ---------- Inici ----------
   try {
@@ -816,7 +916,8 @@
     }
   } catch(e){}
 
-  initBoard();
+  // Crea la primera làmina si no n'hi ha
+  addSheet();
   updateHalfUI();
   updateModeUI();
 })();
