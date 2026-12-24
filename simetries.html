@@ -90,6 +90,8 @@
   button.primary:hover{filter:brightness(1.05)}
   button.ok{background:var(--accent2); color:#fff; border-color:var(--accent2)}
   button.active{background:var(--accent); color:#fff; border-color:var(--accent)}
+  button.danger{background:#dc2626; color:#fff; border-color:#dc2626}
+  button.danger:hover{filter:brightness(1.05)}
   button svg{width:18px; height:18px; display:block; flex:0 0 auto}
   input[type=range]{width:100%}
   .swatch{
@@ -198,9 +200,11 @@
   <div class="layout">
 
     <div class="stage">
+      <!-- BARRA SUPERIOR -->
       <div class="nav" style="margin-bottom:10px">
         <button id="prev">← Anterior</button>
         <button id="topNewBtn" class="ok">➕ Nova</button>
+        <button id="topResetSessionBtn" class="danger" title="Esborra totes les làmines i comença de zero">🗑️ Nova sessió</button>
 
         <span class="counter"><span id="idx">1</span> / <span id="total">1</span></span>
 
@@ -370,6 +374,7 @@
   const prevBtn = document.getElementById('prev');
   const nextBtn = document.getElementById('next');
   const topNewBtn = document.getElementById('topNewBtn');
+  const topResetSessionBtn = document.getElementById('topResetSessionBtn');
   const topSavePngBtn = document.getElementById('topSavePngBtn');
   const topCheckBtn = document.getElementById('topCheckBtn');
   const topModeMirror = document.getElementById('topModeMirror');
@@ -401,7 +406,7 @@
   let studentHalf = 'right';
   let color = '#0000FF';
   let tool = 'bucket';
-  let autoMode = false;          // Mode automàtic: manual → reproducció
+  let autoMode = false;
   let reproductionMode = 'mirror';
   const history = [];
 
@@ -523,6 +528,10 @@
     } catch(e){
       return false;
     }
+  }
+
+  function clearStorage(){
+    try { localStorage.removeItem(STORAGE_KEY); } catch(e){}
   }
 
   // ---------- Sessió ----------
@@ -732,18 +741,6 @@
     ctx.fillStyle = '#f5f4c8';
     ctx.fillRect(0, 0, canvasW, canvasH);
 
-    // Pintem les cel·les de la meitat model (segons studentHalf, el model
-    // és la meitat contrària). Per simplicitat, dibuixem:
-    // - modelCells: meitat esquerra (columnes 0..N-1) si studentHalf='right'
-    //               meitat dreta (columnes N..2N-1) si studentHalf='left'
-    // - studentCells: meitat de l'alumne.
-    // Aquí guardem sempre les dades "en brut" a les columnes del seu costat,
-    // però en autoMode el "model" es construeix clicant a qualsevol de les
-    // dues meitats. Per no complicar-ho, guardarem modelCells a les columnes
-    // 0..N-1 (esquerra) i studentCells a les columnes N..2N-1 (dreta),
-    // independentment de studentHalf. El que canvia amb studentHalf és qui
-    // es considera "model" i qui "alumne" a l'hora de pintar/comprovar.
-
     for (let c = 0; c < N; c++){
       for (let r = 0; r < ROWS; r++){
         for (let s = 0; s < 4; s++){
@@ -828,27 +825,21 @@
     return {c, r, s: sub};
   }
 
-  // Quina meitat és "de l'alumne" (la que es pinta en mode normal)
   function inStudentHalf(c){
     if (studentHalf === 'left') return c < N;
     return c >= N;
   }
-
-  // Quina meitat és "del model" (la que es copia/reflexa)
   function inModelHalf(c){
     return !inStudentHalf(c);
   }
 
-  // Transforma una cel·la del model a la seva destinació a la meitat alumne
   function targetCell(c, r, sub){
     const inRight = c >= N;
     const rel = inRight ? (c - N) : c;
     let destCol;
     if (studentHalf === 'right'){
-      // model esquerra -> alumne dreta
       destCol = N + (reproductionMode === 'mirror' ? (N - 1 - rel) : rel);
     } else {
-      // model dreta -> alumne esquerra
       destCol = (reproductionMode === 'mirror' ? (N - 1 - rel) : rel);
     }
     let destSub = sub;
@@ -867,20 +858,8 @@
     const sheet = session[currentIndex];
 
     if (autoMode){
-      // MODE AUTOMÀTIC: només es pot clicar a la meitat MODEL.
-      // Cada clic avança el cicle del triangle a modelCells i, alhora,
-      // reprodueix (mirall o còpia) el mateix estat a la meitat alumne.
       if (!inModelHalf(cell.c)) return;
-
-      // El model es guarda a la seva columna original (segons on hagis clicat),
-      // però a l'hora de reproduir cal traduir-ho a la meitat alumne.
-      // Per simplificació: guardem sempre el model a les columnes 0..N-1
-      // (esquerra) i la reproducció a N..2N-1 (dreta). Si studentHalf='left',
-      // invertim la lectura però internament treballem igual.
-      // Perquè això funcioni amb studentHalf='right' i 'left', guardem el
-      // model a la seva columna real:
       const boardModel = sheet.modelCells;
-
       if (tool === 'eraser'){
         boardModel[cell.c][cell.r][cell.s] = null;
       } else {
@@ -889,19 +868,14 @@
         const next = CYCLE[(idx + 1) % CYCLE.length];
         boardModel[cell.c][cell.r][cell.s] = next;
       }
-
-      // Reproducció a la meitat alumne
       const dest = targetCell(cell.c, cell.r, cell.s);
       const newVal = boardModel[cell.c][cell.r][cell.s];
-      // Guardem a studentCells (l'altra meitat)
       sheet.studentCells[dest.c][dest.r][dest.s] = newVal;
-
       draw();
       saveSessionToStorage();
       return;
     }
 
-    // MODE NORMAL: només es pot pintar a la meitat de l'alumne
     if (!inStudentHalf(cell.c)) return;
     const board = sheet.studentCells;
     if (tool === 'eraser'){
@@ -943,10 +917,6 @@
   function updateGenGrid(){
     ensureSession();
     const sheet = session[currentIndex];
-    // La graella del generador edita la meitat MODEL (esquerra: columnes 0..N-1).
-    // Si studentHalf='right', el model és l'esquerra. Si studentHalf='left',
-    // el model és la dreta, però per simplificar la graella sempre edita
-    // les columnes 0..N-1 de modelCells (que és on guardem el model).
     const modelCells = sheet.modelCells;
     genGrid.innerHTML = '';
     for (let r = 0; r < ROWS; r++){
@@ -965,9 +935,7 @@
           modelCells[c][r][1] = next;
           modelCells[c][r][2] = next;
           modelCells[c][r][3] = next;
-          // Si autoMode, també reproduïm a l'altra meitat
           if (autoMode){
-            const dest = targetCell(c, r, 0);
             for (let s = 0; s < 4; s++){
               const d = targetCell(c, r, s);
               sheet.studentCells[d.c][d.r][d.s] = next;
@@ -1103,7 +1071,7 @@
     saveSessionToStorage();
   };
 
-  // ---------- Mode automàtic (manual → reproducció) ----------
+  // ---------- Mode automàtic ----------
   const mirrorBtn = document.getElementById('mirrorBtn');
   function updateAutoModeUI(){
     mirrorBtn.textContent = '🔁 Automàtic: ' + (autoMode ? 'ON' : 'OFF');
@@ -1138,7 +1106,6 @@
 
   topModeMirror.onclick = () => setReproductionMode('mirror');
   topModeCopy.onclick = () => setReproductionMode('copy');
-
   modeBtn.onclick = () => {
     setReproductionMode(reproductionMode === 'mirror' ? 'copy' : 'mirror');
   };
@@ -1172,23 +1139,11 @@
     let wrongCells = 0;
     let extraCells = 0;
 
-    const modelCols = (studentHalf === 'right')
-      ? Array.from({length:N}, (_,i) => i)
-      : Array.from({length:N}, (_,i) => N + i);
-
-    // Nota: a modelCells les dades del model viuen a les columnes 0..N-1
-    // (esquerra). Quan studentHalf='left', l'alumne pinta l'esquerra, però
-    // el model (que està a la dreta) s'hauria de llegir de modelCells?
-    // Per simplificar, sempre tractem modelCells com la meitat del model
-    // (independentment de si està a l'esquerra o la dreta a la pantalla).
-    // La comprovació compara modelCells (columnes 0..N-1) amb studentCells
-    // (columnes N..2N-1), tenint en compte el mode mirall/còpia.
     for (let rel = 0; rel < N; rel++){
-      const mc = rel; // model sempre a l'esquerra de modelCells
+      const mc = rel;
       for (let r = 0; r < ROWS; r++){
         for (let s = 0; s < 4; s++){
           const modelVal = modelCells[mc][r][s];
-          // Destinació a la meitat alumne (dreta)
           const destCol = reproductionMode === 'mirror'
             ? (N + (N - 1 - rel))
             : (N + rel);
@@ -1306,7 +1261,8 @@
       <h4>5. Botons de la barra superior</h4>
       <ul>
         <li><strong>← Anterior / Següent →</strong>: navega entre les làmines de la sessió.</li>
-        <li><strong>➕ Nova</strong>: crea una làmina nova. Si el mode automàtic és ON, surt <strong>buida per les dues bandes</strong>; si és OFF, surt amb un <strong>model aleatori</strong> segons el % del generador.</li>
+        <li><strong>➕ Nova</strong>: afegeix una làmina nova a la sessió. Si el mode automàtic és ON, surt <strong>buida per les dues bandes</strong>; si és OFF, surt amb un <strong>model aleatori</strong> segons el % del generador.</li>
+        <li><strong>🗑️ Nova sessió</strong>: esborra <strong>totes les làmines</strong> de la sessió actual i el guardat automàtic, i comença de zero amb una làmina nova. Demana confirmació abans d'esborrar res.</li>
         <li><strong>🪞 Mirall / 📋 Còpia</strong>: canvia el mode de reproducció.</li>
         <li><strong>✓ Comprovar</strong>: valida la làmina actual i mostra el resultat en una finestra.</li>
         <li><strong>💾 PNG sessió</strong>: exporta totes les làmines de la sessió en un sol fitxer PNG (graella de 2 per fila).</li>
@@ -1324,6 +1280,7 @@
 
       <h4>7. Guardat automàtic</h4>
       <p>La sessió es desa automàticament al navegador (<code>localStorage</code>). Si tanques o actualitzes la pàgina, en tornar a obrir-la es recupera tota la feina (làmines, mode, meitat, % del generador i mode automàtic). El botó <strong>💾 Desar sessió (JSON)</strong> et permet guardar-la també com a fitxer per portar-la a un altre ordinador.</p>
+      <p>Si vols començar de zero, fes servir el botó <strong>🗑️ Nova sessió</strong> de la barra superior: esborra totes les làmines i el guardat automàtic i crea una làmina nova.</p>
 
       <h4>8. Consells</h4>
       <ul>
@@ -1342,6 +1299,19 @@
   nextBtn.onclick = goNext;
   topNewBtn.onclick = addSheet;
   topSavePngBtn.onclick = saveSessionPng;
+
+  // ---------- Nova sessió (esborra tot i comença de zero) ----------
+  topResetSessionBtn.onclick = () => {
+    if (!confirm('Segur que vols esborrar tota la sessió i començar de zero?\n\nAquesta acció no es pot desfer.')) return;
+    session = [];
+    currentIndex = 0;
+    history.length = 0;
+    clearStorage();
+    addSheet();
+    updateHalfUI();
+    updateModeUI();
+    updateAutoModeUI();
+  };
 
   // ---------- Inici ----------
   try {
