@@ -32,8 +32,12 @@
   }
   canvas{display:block; max-width:100%; height:auto; touch-action:none; cursor:pointer;}
 
-  .nav{display:flex; gap:8px; align-items:center; justify-content:space-between}
-  .nav .counter{font-size:.85rem; color:var(--muted)}
+  .nav{
+    display:flex; gap:8px; align-items:center; justify-content:space-between;
+    flex-wrap:wrap;
+  }
+  .nav .counter{font-size:.9rem; color:var(--muted); font-weight:600}
+  .nav .spacer{flex:1}
   .nav button:disabled{opacity:.4; cursor:not-allowed}
 
   .toolbar{
@@ -155,9 +159,13 @@
   <div class="layout">
 
     <div class="stage">
+      <!-- NAVEGACIÓ A DALT: Anterior · Nova · comptador · PNG · Següent -->
       <div class="nav" style="margin-bottom:10px">
         <button id="prev">← Anterior</button>
+        <button id="topNewBtn" class="ok">➕ Nova</button>
         <span class="counter"><span id="idx">1</span> / <span id="total">1</span></span>
+        <span class="spacer"></span>
+        <button id="topSavePngBtn" class="primary">💾 PNG</button>
         <button id="next">Següent →</button>
       </div>
       <div class="canvas-holder" id="holder">
@@ -247,8 +255,7 @@
           <div class="hint">El percentatge es conserva entre regeneracions.</div>
         </div>
         <div class="group">
-          <button id="genRandomBtn" style="width:100%">🎲 Generar làmima aleatòria</button>
-          <button id="addSheetBtn" style="width:100%">➕ Afegir làmima a la sessió</button>
+          <button id="genRandomBtn" style="width:100%">🎲 Regenerar la làmina actual</button>
           <button id="genSaveBtn" style="width:100%">💾 Desar sessió (JSON)</button>
           <div class="file-row">
             <input type="file" id="genLoadInput" accept=".json,application/json">
@@ -281,14 +288,6 @@
         </div>
       </div>
 
-      <!-- Targeta 8: Desar -->
-      <div class="card">
-        <h3>Desar</h3>
-        <div class="group">
-          <button id="saveBtn" class="primary" style="width:100%">💾 Descarregar PNG</button>
-        </div>
-      </div>
-
     </aside>
   </div>
 </div>
@@ -309,6 +308,8 @@
   const genPctVal = document.getElementById('genPctVal');
   const prevBtn = document.getElementById('prev');
   const nextBtn = document.getElementById('next');
+  const topNewBtn = document.getElementById('topNewBtn');
+  const topSavePngBtn = document.getElementById('topSavePngBtn');
 
   const N = 6;
   const COLS = N * 2;
@@ -322,8 +323,7 @@
   cv.width = canvasW;
   cv.height = canvasH;
 
-  // ---------- Sessió: llista de làmines ----------
-  // Cada làmina: { modelCells: [...], studentCells: [...] }
+  // ---------- Sessió ----------
   let session = [];
   let currentIndex = 0;
 
@@ -419,16 +419,8 @@
     }
   }
 
-  function currentSheet(){
-    ensureSession();
-    return session[currentIndex];
-  }
-
   function loadSheetToCanvas(){
     ensureSession();
-    const sheet = session[currentIndex];
-    // Guardem referència a les matrius de la làmina actual
-    // (les manipulacions es faran directament sobre aquestes matrius)
     updateGenGrid();
     draw();
     updateNavUI();
@@ -444,6 +436,7 @@
     nextBtn.disabled = (currentIndex >= session.length - 1);
   }
 
+  // Crea una làmina NOVA (no sobreescriu l'actual) i la selecciona
   function addSheet(){
     const model = generateModelCells(parseInt(genPct.value, 10));
     session.push({ modelCells: model, studentCells: emptyBoard() });
@@ -463,6 +456,15 @@
       currentIndex++;
       loadSheetToCanvas();
     }
+  }
+
+  // Descarrega la làmina actual en PNG (no crea cap làmina nova)
+  function saveCurrentPng(){
+    ensureSession();
+    const a = document.createElement('a');
+    a.download = `simetria_${currentIndex + 1}.png`;
+    a.href = cv.toDataURL('image/png');
+    a.click();
   }
 
   // ---------- DIBUIX ----------
@@ -699,9 +701,6 @@
     draw();
   };
 
-  // Afegir nova làmina a la sessió
-  document.getElementById('addSheetBtn').onclick = () => addSheet();
-
   genPct.oninput = (e) => {
     genPctVal.textContent = e.target.value;
     try { localStorage.setItem('simetria_gen_pct', e.target.value); } catch(err){}
@@ -724,8 +723,7 @@
     a.click();
   };
 
-  // Carregar sessió (JSON): admet el format antic d'una sola làmina
-  // i el nou format de sessió amb diverses làmines.
+  // Carregar sessió (JSON)
   document.getElementById('genLoadInput').onchange = (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -743,7 +741,6 @@
           alert('Fitxer no vàlid: no conté làmines.');
           return;
         }
-        // Normalitzem cada làmina
         session = sheets.map(s => ({
           modelCells: s.modelCells || emptyBoard(),
           studentCells: s.studentCells || emptyBoard()
@@ -754,7 +751,6 @@
       } catch(err){
         alert('Fitxer no vàlid.');
       }
-      // Netegem l'input per poder tornar a carregar el mateix fitxer
       e.target.value = '';
     };
     reader.readAsText(file);
@@ -894,16 +890,11 @@
 
   document.getElementById('checkBtn').onclick = checkSymmetry;
 
-  document.getElementById('saveBtn').onclick = () => {
-    const a = document.createElement('a');
-    a.download = `simetria_${currentIndex + 1}.png`;
-    a.href = cv.toDataURL('image/png');
-    a.click();
-  };
-
-  // ---------- Navegació ----------
+  // ---------- Navegació i botons de dalt ----------
   prevBtn.onclick = goPrev;
   nextBtn.onclick = goNext;
+  topNewBtn.onclick = addSheet;         // ➕ Nova: crea una làmina nova
+  topSavePngBtn.onclick = saveCurrentPng; // 💾 PNG: desa la làmina actual
 
   // ---------- Inici ----------
   try {
@@ -916,7 +907,7 @@
     }
   } catch(e){}
 
-  // Crea la primera làmina si no n'hi ha
+  // Crea una làmina inicial perquè sempre hi hagi alguna cosa per treballar
   addSheet();
   updateHalfUI();
   updateModeUI();
